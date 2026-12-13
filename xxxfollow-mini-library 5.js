@@ -16,7 +16,7 @@ const XXXFOLLOW_TAGS = [
 ];
 
 const WidgetMetadata = {
-  id: 'xxxfollow-mini-library', name: 'XXXFollow-Alan', title: 'XXXFollow-Alan', version: '1.0.2', author: 'Alan huang',
+  id: 'xxxfollow-mini-library', name: 'XXXFollow-Alan', title: 'XXXFollow-Alan', version: '1.0.3', author: 'Alan huang',
   logo: XXXFOLLOW_BASE + '/favicon.ico', icon: XXXFOLLOW_BASE + '/favicon.ico', site: XXXFOLLOW_BASE,
   description: 'XXXFollow 短视频聚合自定义媒体库。'
 };
@@ -34,27 +34,44 @@ function getManifest() {
   };
 }
 
+function tagSection(state) {
+  const tags = state && state['list-home'] && state['list-home'].tags;
+  const names = Array.isArray(tags) ? tags.map(t => stringValue(t && t.tag)).filter(Boolean) : [];
+  const slugs = names.length ? names : XXXFOLLOW_TAGS.map(t => t[0]);
+  const items = slugs.filter((tag, index) => slugs.indexOf(tag) === index).map(function (tag) {
+    const title = tagTitle(tag);
+    return { id: 'tag-' + tag, title, type: 'category', action: { type: 'category', pageId: 'tag:' + tag, title } };
+  });
+  return { id: 'tags', title: '标签', style: 'discover.annualCategories', lazy: false, items };
+}
+
 async function getHome(ctx) {
   ctx = normalizeRuntimeContext(ctx);
-  let items = [];
-  try { items = await loadFeed(ctx, '', 1); } catch (_) {}
+  let state, error;
+  try { state = extractPreloadState(await fetchText(ctx, feedURL(ctx, '', 1))); }
+  catch (e) { error = stringValue(e.message || e); }
+  const items = parseFeed(ctx, state, '/');
   return {
     pageType: 'home', id: 'xxxfollow-home', title: 'XXXFollow-Alan', heroAspectRatio: '16:9', hero: items.slice(0, 8),
     sections: [
-      { id: 'for-you', title: '推荐', style: 'discover.spotlight', moreAction: { type: 'category', pageId: 'for-you', title: '推荐', itemAspectRatio: '16:9' }, items: items.slice(0, 18) },
-      { id: 'tags', title: '标签', style: 'discover.annualCategories', lazy: false, items: XXXFOLLOW_TAGS.slice(0, 16).map(function (tag) {
-        return { id: 'tag-' + tag[0], title: tag[1], type: 'category', poster: '', action: { type: 'category', pageId: 'tag:' + tag[0], title: tag[1], itemAspectRatio: '16:9' } };
-      }) }
+      { id: 'for-you', title: '推荐', style: 'discover.spotlight', moreAction: { type: 'category', pageId: 'for-you', title: '推荐', itemAspectRatio: '16:9' }, items, error },
+      tagSection(state)
     ]
   };
 }
 
 async function getHomeSection(ctx) {
   ctx = normalizeRuntimeContext(ctx);
-  const id = stringValue(ctx && (ctx.sectionId || ctx.id));
-  if (id === 'tags') return { id: 'tags', title: '标签', style: 'discover.annualCategories', lazy: false, items: XXXFOLLOW_TAGS.map(function (tag) { return { id: 'tag-' + tag[0], title: tag[1], type: 'category', action: { type: 'category', pageId: 'tag:' + tag[0], title: tag[1] } }; }) };
-  try { return { id: 'for-you', title: '推荐', style: 'discover.spotlight', lazy: false, items: await loadFeed(ctx, '', 1) }; }
-  catch (error) { return { id: id || 'for-you', title: '推荐', style: 'discover.spotlight', lazy: false, items: [], error: stringValue(error.message || error) }; }
+  return (await getHome(ctx)).sections[(ctx.sectionId || ctx.id) === 'tags' ? 1 : 0];
+}
+
+function hasNext(state, page, html) {
+  const key = Object.keys(state || {}).find(k => k.indexOf('pagination-') === 0);
+  if (key) {
+    const next = stringValue(state[key] && state[key].next);
+    return !!next && Number((next.match(/[?&]page=(\d+)/) || [])[1]) === page + 1;
+  }
+  return /rel=["']next["']/i.test(html);
 }
 
 async function getCategory(ctx) {
@@ -62,8 +79,10 @@ async function getCategory(ctx) {
   const raw = stringValue(ctx && (ctx.pageId || ctx.id || ctx.category || ctx.genreId));
   const page = positiveInt(contextValue(ctx, 'page'), 1);
   const tag = raw.indexOf('tag:') === 0 ? raw.slice(4) : '';
-  const html = await fetchText(ctx, feedURL(ctx, tag, page));
-  return { pageType: 'category', id: raw || 'for-you', title: tagTitle(tag) || '推荐', style: 'media.posterGrid', itemAspectRatio: '16:9', page: page, hasMore: /[?&]page=\d+|rel=["']next["']/i.test(html), items: parsePreloadItems(ctx, html) };
+  const path = feedURL(ctx, tag, page).slice(baseURL(ctx).length);
+  const html = await fetchText(ctx, baseURL(ctx) + path);
+  const state = extractPreloadState(html);
+  return { pageType: 'category', id: raw || 'for-you', title: tagTitle(tag) || '推荐', style: 'media.posterGrid', itemAspectRatio: '16:9', page: page, hasMore: hasNext(state, page, html), items: parseFeed(ctx, state, path) };
 }
 
 async function getDetail(ctx) {
@@ -83,7 +102,9 @@ async function getResourceVersions(ctx) {
 async function resolvePlayback(ctx) {
   ctx = normalizeRuntimeContext(ctx);
   const item = await findItem(ctx, true);
-  const url = item && item.videoUrl;
+  const choice = playbackPayload(ctx.versionId || rawPlaybackId(ctx));
+  const selected = item && (item.qualities || []).find(q => q.key === choice.quality);
+  const url = selected ? selected.url : item && item.videoUrl;
   if (!url) throw new Error('没有解析到 XXXFollow 播放地址，请重新打开视频或所属标签');
   return { url: decodeURL(url), container: /\.m3u8(?:$|[?#])/i.test(url) ? 'm3u8' : 'mp4', headers: mediaHeaders(ctx), startPositionSeconds: 0, isLive: false, streamKind: /\.m3u8(?:$|[?#])/i.test(url) ? 'hls' : 'file' };
 }
@@ -93,8 +114,10 @@ async function search(ctx) {
   const query = clean(contextValue(ctx, 'query') || contextValue(ctx, 'keyword') || contextValue(ctx, 'text'));
   const page = positiveInt(contextValue(ctx, 'page'), 1);
   if (!query) return { pageType: 'search', title: '搜索结果', keyword: '', page: page, hasMore: false, items: [] };
-  const html = await fetchText(ctx, baseURL(ctx) + '/search/' + encodeURIComponent(query) + (page > 1 ? '?page=' + page : ''));
-  return { pageType: 'search', title: query, keyword: query, style: 'media.posterGrid', itemAspectRatio: '16:9', page: page, hasMore: /rel=["']next["']/i.test(html), items: parsePreloadItems(ctx, html) };
+  const path = '/search/' + encodeURIComponent(query) + (page > 1 ? '?page=' + page : '');
+  const html = await fetchText(ctx, baseURL(ctx) + path);
+  const state = extractPreloadState(html);
+  return { pageType: 'search', title: query, keyword: query, style: 'media.posterGrid', itemAspectRatio: '16:9', page: page, hasMore: hasNext(state, page, html), items: parseFeed(ctx, state, path) };
 }
 function onSearch(ctx) { return search(ctx); }
 function getSearch(ctx) { return search(ctx); }
@@ -103,15 +126,17 @@ function getPlayback(ctx) { return resolvePlayback(ctx); }
 
 async function findItem(ctx, refresh) {
   const id = normalizeItemId(ctx);
-  const embedded = playbackPayload(rawPlaybackId(ctx));
+  const version = playbackPayload(ctx.versionId);
+  const embedded = version.id === id && version.quality ? version : playbackPayload(rawPlaybackId(ctx));
   const cached = id && XXXFOLLOW_VIDEO_CACHE[id];
   if (!refresh && cached && cached.at && Date.now() - cached.at < 30000) return cached.item;
-  const pages = [baseURL(ctx)];
-  const hint = cached && cached.tag || stringValue(embedded.tag);
-  if (hint) pages.unshift(feedURL(ctx, hint, 1));
+  // A video may only be present on page 2 of its tag or search, not on the homepage.
+  const path = embedded.path || (cached && cached.item.path) || '/';
+  const validPath = /^\/(?:(?:tag|search)\/[^/?#]+)?(?:\?page=\d+)?$/.test(path) ? path : '/';
+  const pages = [baseURL(ctx) + validPath];
   for (const url of pages) {
     try {
-      const item = findById(extractPreloadState(await fetchText(ctx, url)), id);
+      const item = findById(extractPreloadState(await fetchText(ctx, url)), id, validPath);
       if (item) return item;
     } catch (error) { if (!refresh && !embedded.url) throw error; }
   }
@@ -144,14 +169,31 @@ function detailObject(ctx, item) {
 
 function resourceGroups(ctx, item) {
   const sourceId = item.sourceId || playbackPayload(item.id).id || item.id;
-  const payload = makePlaybackPayload(sourceId, item.videoUrl, item.poster || item.backdrop, item.title);
-  return [{ id: 'online', title: '在线播放', versions: [{ id: payload, name: '默认线路', subtitle: item.videoUrl ? '高清直链' : '详情页解析', url: item.videoUrl || undefined, container: /\.m3u8/i.test(item.videoUrl || '') ? 'm3u8' : 'mp4', default: true, headers: mediaHeaders(ctx), action: { type: 'play', itemId: payload, versionId: payload, url: item.videoUrl || undefined, playUrl: item.videoUrl || undefined, videoUrl: item.videoUrl || undefined, title: item.title } }] }];
+  const choices = item.qualities || [{ key: 'url', name: '原线路', url: item.videoUrl }];
+  const versions = choices.map(function (q, index) {
+    const payload = makePlaybackPayload(sourceId, q.url, item.poster || item.backdrop, item.title, item.path, q.key);
+    return { id: payload, name: q.name, title: q.name, container: /\.m3u8/i.test(q.url) ? 'm3u8' : 'mp4',
+      default: index === 0, headers: mediaHeaders(ctx),
+      action: { type: 'play', itemId: payload, versionId: payload, title: item.title } };
+  });
+  return [{ id: 'online', title: '在线播放', versions }];
 }
 
-async function loadFeed(ctx, tag, page) { return parsePreloadItems(ctx, await fetchText(ctx, feedURL(ctx, tag, page))); }
+function availableQualities(media) {
+  const sources = [['uhd_url', 'UHD'], ['fhd_url', 'FHD'], ['url', '标准'], ['sd_url', 'SD 省流']];
+  const choices = [];
+  for (const [key, name] of sources) {
+    const url = decodeURL(media[key]);
+    if (/^https?:\/\//i.test(url) && !choices.some(q => q.url === url)) choices.push({ key, name, url });
+  }
+  return choices;
+}
+
 function feedURL(ctx, tag, page) { let url = baseURL(ctx) + (tag ? '/tag/' + encodeURIComponent(tag) : '/'); if (page > 1) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'page=' + page; return url; }
 async function fetchText(ctx, url) { const response = await Widget.http.get(url, { headers: Object.assign({}, mediaHeaders(ctx), { Accept: 'text/html,application/xhtml+xml,application/json' }) }); const data = response && (response.data || response.body || response.text); if (!data) throw new Error('请求失败: ' + url); return String(data); }
-function parsePreloadItems(ctx, html) { const state = extractPreloadState(html); return collectLists(state).map(function (entry) { return parseItem(ctx, entry); }).filter(Boolean); }
+function parseFeed(ctx, state, path) {
+  return collectLists(state).map(entry => parseItem(ctx, entry, path)).filter(Boolean);
+}
 
 function extractPreloadState(html) {
   const marker = String(html || '').indexOf('__PRELOAD_STATE__'); if (marker < 0) return null;
@@ -160,20 +202,23 @@ function extractPreloadState(html) {
   return null;
 }
 function collectLists(value, output) { output = output || []; if (!value || typeof value !== 'object') return output; if (Array.isArray(value)) { value.forEach(function (v) { collectLists(v, output); }); return output; } if (Array.isArray(value.list)) value.list.forEach(function (v) { if (v && v.post) output.push(v); }); Object.keys(value).forEach(function (key) { if (key !== 'list') collectLists(value[key], output); }); return output; }
-function findById(state, id) { const wanted = stringValue(id); if (!wanted) return null; const list = collectLists(state); for (let i = 0; i < list.length; i += 1) { const post = list[i].post || {}; if (String(post.id) === wanted || post.slug === wanted) return parseItem({ }, list[i]); } return null; }
-function parseItem(ctx, item) {
+function findById(state, id, path) { const wanted = stringValue(id); if (!wanted) return null; const list = collectLists(state); for (let i = 0; i < list.length; i += 1) { const post = list[i].post || {}; if (String(post.id) === wanted || post.slug === wanted) return parseItem({ }, list[i], path); } return null; }
+function parseItem(ctx, item, path) {
   if (!item || !item.post) return null; const post = item.post, media = Array.isArray(post.media) ? post.media : [], first = media[0] || {};
-  const id = String(post.slug || post.id || ''); if (!id) return null; const video = first.fhd_url || first.uhd_url || first.url || first.sd_url || '';
+  const id = String(post.slug || post.id || ''); if (!id) return null;
+  const qualities = availableQualities(first);
+  if (!qualities.length || item.is_locked || item.is_blocked) return null;
+  const video = qualities[0].url;
   const poster = absolute(ctx, first.thumb_url || first.start_url || ''); const tags = Array.isArray(post.tags) ? post.tags : [];
   const genres = tags.map(function (t) { return clean(t && (t.display || t.tag)); }).filter(Boolean);
   const videoUrl = decodeURL(video);
   if (id && videoUrl) {
-    const cachedItem = { id, sourceId: id, videoUrl, poster, title: clean(post.text || id), genres };
-    XXXFOLLOW_VIDEO_CACHE[id] = { item: cachedItem, at: Date.now(), tag: tags[0] && (tags[0].tag || tags[0]) || '' };
+    const cachedItem = { id, path, qualities, sourceId: id, videoUrl, poster, title: clean(post.text || id), genres };
+    XXXFOLLOW_VIDEO_CACHE[id] = { item: cachedItem, at: Date.now() };
     const keys = Object.keys(XXXFOLLOW_VIDEO_CACHE); if (keys.length > 100) delete XXXFOLLOW_VIDEO_CACHE[keys[0]];
   }
-  const payload = makePlaybackPayload(id, videoUrl, poster, clean(post.text || id));
-  return { id: payload, sourceId: id, title: clean(post.text || 'Video ' + id).slice(0, 120), poster: poster, backdrop: poster, videoUrl: videoUrl, duration: Number(first.duration_in_second || 0), rating: Math.min(10, Math.round(Number(item.like_count || 0) / 2000)), genres: genres, overview: clean(post.text || ''), action: { type: 'detail', itemId: payload, id: payload, title: clean(post.text || id), url: videoUrl, playUrl: videoUrl, videoUrl: videoUrl } };
+  const payload = makePlaybackPayload(id, videoUrl, poster, clean(post.text || id), path);
+  return { id: payload, path, qualities, sourceId: id, title: clean(post.text || 'Video ' + id).slice(0, 120), poster: poster, backdrop: poster, videoUrl: videoUrl, duration: Number(first.duration_in_second || 0), rating: Math.min(10, Math.round(Number(item.like_count || 0) / 2000)), genres: genres, overview: clean(post.text || ''), action: { type: 'detail', itemId: payload, id: payload, title: clean(post.text || id), url: videoUrl, playUrl: videoUrl, videoUrl: videoUrl } };
 }
 
 function normalizeItemId(ctx) {
@@ -186,9 +231,11 @@ function rawPlaybackId(ctx) {
   if (!ctx) return '';
   return contextValue(ctx, 'itemId') || contextValue(ctx, 'episodeId') || contextValue(ctx, 'id') || contextValue(ctx, 'link') || contextValue(ctx, 'videoId') || contextValue(ctx, 'versionId');
 }
-function makePlaybackPayload(id, url, poster, title) {
+function makePlaybackPayload(id, url, poster, title, path, quality) {
   if (!url) return stringValue(id);
   let payload = 'xxxfollow://play?id=' + encodeURIComponent(stringValue(id)) + '&url=' + encodeURIComponent(decodeURL(url));
+  if (path) payload += '&path=' + encodeURIComponent(path);
+  if (quality) payload += '&quality=' + encodeURIComponent(quality);
   if (poster) payload += '&poster=' + encodeURIComponent(stringValue(poster));
   if (title) payload += '&title=' + encodeURIComponent(stringValue(title));
   return payload;
@@ -206,6 +253,7 @@ function playbackPayload(value) {
     try { value = decodeURIComponent(value); } catch (_) {}
     if (key === 'id') result.id = value;
     if (key === 'url') result.url = value;
+    if (key === 'quality' || key === 'path') result[key] = value;
     if (key === 'poster') result.poster = value;
     if (key === 'title') result.title = value;
   });

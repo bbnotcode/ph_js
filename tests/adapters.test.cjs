@@ -854,3 +854,41 @@ test('123AV searches by keyword and follows the actual pager for 12, 24 and 48 c
     assert.equal(c.detailURLFromItem(result.items.at(-1)), 'https://123av.com/en/v/' + page + '-' + (count - 1));
   }
 });
+
+test('XXXFollow lists all posts and tags and stops at the last page even with a previous link', async () => {
+  const c = load('xxxfollow-mini-library 5.js');
+  const tags = Array.from({length: 50}, (_, i) => ({ tag: 'tag-' + i }));
+  const list = Array.from({length: 25}, (_, i) => ({ post: { id: i + 1, media: [{ url: 'https://cdn.test/' + i + '.mp4' }] } }));
+  c.Widget.http.get = async url => ({data: '__PRELOAD_STATE__=' + JSON.stringify({
+    'list-home': { tags, list }, 'pagination-test': url.endsWith('page=2') ? { prev: '?page=1', next: null } : { next: '?page=2' }
+  })});
+  const home = await c.getHome({});
+  assert.equal(home.sections[0].items.length, 25);
+  assert.equal(home.sections[1].items.length, 50);
+  assert.equal(home.sections[1].items[49].action.pageId, 'tag:tag-49');
+  assert.equal((await c.getCategory({})).hasMore, true);
+  assert.equal((await c.getCategory({page:2})).hasMore, false);
+  assert.equal((await c.search({query:'example'})).hasMore, true);
+});
+test('XXXFollow restores the original tag page and quality in a fresh runtime', async () => {
+  const file = 'xxxfollow-mini-library 5.js';
+  const c = load(file);
+  const source = round => async url => {
+    assert.equal(url, 'https://www.xxxfollow.com/tag/demo?page=2');
+    const path = 'https://cdn.test/' + round;
+    const media = [{ uhd_url: path + '/u.mp4', fhd_url: path + '/f.mp4', url: path + '/f.mp4', sd_url: path + '/s.mp4' }];
+    return {data: '__PRELOAD_STATE__=' + JSON.stringify({ feed: {list:[{ post: {slug:'sample', media} }]}})};
+  };
+  c.Widget.http.get = source(1);
+  const item = (await c.getCategory({pageId:'tag:demo',page:2})).items[0];
+  const detail = await c.getDetail(item.action);
+  const groups = await c.getResourceVersions(item.action);
+  assert.deepEqual(plain(detail.resourceGroups),plain(groups));
+  const versions = groups[0].versions;
+  assert.deepEqual(plain(versions.map(v => v.default)), [true,false,false]);
+  const replay = load(file);
+  replay.Widget.http.get = source(2);
+  const play = await replay.resolvePlayback(JSON.stringify({itemId:item.id,versionId:versions[2].id}));
+  assert.equal(play.url, 'https://cdn.test/2/s.mp4');
+  assert.equal((await replay.resolvePlayback(item.action)).url,'https://cdn.test/2/u.mp4');
+});
