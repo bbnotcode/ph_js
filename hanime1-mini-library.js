@@ -8,7 +8,7 @@ const WidgetMetadata = {
   id: 'hanime1-mini-library',
   name: 'Hanime1-Alan',
   title: 'Hanime1-Alan',
-  version: '1.1.1',
+  version: '1.1.2',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: H1_BASE,
@@ -73,7 +73,7 @@ async function getHome(ctx) {
       lazy: false, items: browseItems
     }, {
       id: first.id, title: first.title, style: first.style, lazy: false,
-      moreAction: categoryAction(first), items: immediate.slice(0, 18)
+      moreAction: categoryAction(first), items: immediate
     }].concat(H1_SECTIONS.slice(1).map(function (section) {
       return {
         id: section.id, title: section.title, style: section.style, lazy: true,
@@ -91,7 +91,7 @@ async function getHomeSection(rawCtx) {
     return {
       id: section.id, title: section.title, style: section.style, lazy: false,
       moreAction: categoryAction(section),
-      items: parseCards(ctx, await fetchText(ctx, searchURL(ctx, section.query, 1))).slice(0, 18)
+      items: parseCards(ctx, await fetchText(ctx, searchURL(ctx, section.query, 1)))
     };
   } catch (error) {
     return { id: section.id, title: section.title, subtitle: error.message, style: section.style, lazy: false, items: [] };
@@ -270,8 +270,6 @@ async function loadCategoryCards(ctx, firstItems) {
   });
   return H1_SECTIONS.map(function (section) {
     return categoryCard(section, previews[section.id] || []);
-  }).filter(function (item) {
-    return item.previewItems.length > 0;
   });
 }
 
@@ -302,7 +300,7 @@ function categoryCard(section, previewItems) {
     backdropHeaders: previews[0] && previews[0].imageHeaders,
     aspectRatio: '16:9', imageFit: 'fill',
     previewItems: previews,
-    metadataText: 'TOP ' + previews.length + ' 预览',
+    metadataText: previews.length ? 'TOP ' + previews.length + ' 预览' : '点击加载分类',
     badges: ['分类榜单'],
     action: categoryAction(section)
   };
@@ -317,7 +315,11 @@ function findSection(id) {
 }
 
 function searchURL(ctx, query, page) {
-  const tail = String(query || '').replace(/^[?&]+/, '');
+  const tail = String(query || '').split('&').filter(Boolean).map(function (pair) {
+    return pair.split('=').map(function (part) {
+      return encodeURIComponent(decodeURIComponentSafe(part.replace(/\+/g, ' ')));
+    }).join('=');
+  }).join('&');
   return baseURL(ctx) + '/search?' + tail + (tail ? '&' : '') + 'page=' + positiveInt(page, 1);
 }
 
@@ -339,8 +341,11 @@ function queryValue(query, key) {
 }
 
 function hasNext(html, page, items) {
+  if (!items.length) return false;
   const next = positiveInt(page, 1) + 1;
-  return new RegExp('[?&]page=' + next + '(?:[&#"\\\'])', 'i').test(String(html || '')) || items.length >= 18;
+  const source = String(html || '').replace(/&amp;|&#38;/gi, '&');
+  return /<(?:link|a)\b[^>]*\brel=["']next["']/i.test(source) ||
+    new RegExp(`<(?:link|a)\\b[^>]*href=["'][^"']*[?&]page=${next}(?=[&#"'])`, 'i').test(source);
 }
 
 function baseURL(ctx) {

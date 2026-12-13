@@ -976,3 +976,30 @@ for (const file of ['missav-mini-library-download-working 6.js', 'missav-mini-li
     assert.equal((await c.getHomeSection({ sectionId: 'recommended' })).items.length, 24);
   });
 }
+
+test('Hanime1 full shelves and real navigation for encoded search URLs', async () => {
+  const c = load('hanime1-mini-library.js');
+  const html = Array.from({ length: 59 }, (_, n) =>
+    '<a href="/watch?v=' + (n + 1) + '" class="video-link"><img src="/cover.jpg" alt="Demo"></a>').join('');
+  c.fetchText = async () => html;
+  const h = await c.getHome({});
+  assert.equal(h.sections[1].items.length, 59);
+  assert.equal((await c.getHomeSection({ sectionId: 'latest-upload' })).items.length, 59);
+  assert.equal((await c.getCategory({ pageId: 'latest-release' })).hasMore, false);
+  assert.ok(c.hasNext('<a href="?sort=x&amp;page=2">2</a>', 1, [{}]));
+  assert.ok(c.hasNext('<link rel="next" href="/next">', 1, [{}]));
+  assert.equal(c.hasNext('<a href="?page=21">21</a>', 1, [{}]), false);
+  const path = c.searchURL({}, 'sort=最新上市&genre=Motion Anime&query=a%2Bb%26c', 2);
+  assert.ok(!/[^\x21-\x7E]/.test(path));
+  assert.equal(new URL(path).searchParams.get('query'), 'a+b&c');
+  assert.equal(new URL(path).searchParams.get('sort'), '最新上市');
+});
+
+test('Hanime1 keeps category links available if artwork fails', async () => {
+  const c = load('hanime1-mini-library.js');
+  c.fetchText = async () => { throw Error('offline'); };
+  const h = await c.getHome({});
+  assert.equal(h.sections[0].items.length, h.sections.length - 1);
+  assert.deepEqual(plain(h.sections[0].items.map(x => x.action.pageId)), plain(h.sections.slice(1).map(x => x.id)));
+  assert.equal(h.sections[1].items.length, 0);
+});
