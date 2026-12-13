@@ -1,7 +1,7 @@
 /**
  * EPORNER - Dreamby / baiPlay 自定义媒体库
  * Source: https://www.eporner.com/
- * Version: 1.0.10
+ * Version: 1.0.11
  */
 
 const EP_SITE = "https://www.eporner.com";
@@ -14,17 +14,6 @@ const EP_SECTIONS = [
   { id: "popular-4k", title: "最多观看 4K", order: "most-popular", query: "4k", style: "discover.ranked" },
   { id: "weekly-4k", title: "本周更新 4K", order: "latest", query: "4k", windowDays: 7, style: "discover.spotlight" },
   { id: "monthly-4k", title: "本月更新 4K", order: "latest", query: "4k", windowDays: 30, style: "discover.standard" }
-];
-
-// 真实 API 条目的启动快照。getHome() 同步返回这些条目，避免 Dreamby 等待网络时把首页判空。
-// 最新内容仍由 getHomeSection() 和 getCategory() 实时加载。
-const EP_BOOTSTRAP_VIDEOS = [
-  { id: "SX9UQBEn9w2", title: "Kenzie Taylor, Lilly Bell - Bellesa Films 4K", added: "2026-07-18 12:22:59", length_sec: 1999, length_min: "33:19", views: 1515, rate: "5.00", keywords: "4K, Bellesa Films", default_thumb: { src: "https://static-ca-cdn.eporner.com/thumbs/static4/1/17/177/17707948/15_360.jpg" } },
-  { id: "vBo1bCVy9Qv", title: "Innocent Dildoer [4K]", added: "2026-07-19 09:51:41", length_sec: 758, length_min: "12:38", views: 147, rate: "5.00", keywords: "4K", default_thumb: { src: "https://static-ca-cdn.eporner.com/thumbs/static4/1/17/177/17714589/15_360.jpg" } },
-  { id: "eFOlKwsZ3d0", title: "Ivy Wolfe, Kazumi - Bellesa Films 4K", added: "2026-07-18 12:44:18", length_sec: 2465, length_min: "41:05", views: 989, rate: "4.38", keywords: "4K, Bellesa Films", default_thumb: { src: "https://static-ca-cdn.eporner.com/thumbs/static4/1/17/177/17708597/11_360.jpg" } },
-  { id: "DgW1ynyb4Yg", title: "Blake Blossom, Angel Youngs - Bellesa Films 4K", added: "2026-07-18 11:34:47", length_sec: 1406, length_min: "23:26", views: 1186, rate: "4.62", keywords: "4K, Bellesa Films", default_thumb: { src: "https://static-ca-cdn.eporner.com/thumbs/static4/1/17/177/17706002/4_360.jpg" } },
-  { id: "Z8emfgbfoGw", title: "Glass Penetrators [4K]", added: "2026-07-17 10:06:53", length_sec: 1394, length_min: "23:14", views: 276, rate: "5.00", keywords: "4K", default_thumb: { src: "https://static-ca-cdn.eporner.com/thumbs/static4/1/17/177/17700564/14_360.jpg" } },
-  { id: "4wMaZ91M9EG", title: "Kali Roses - Bellesa Films 4K", added: "2026-07-18 11:54:49", length_sec: 1599, length_min: "26:39", views: 1706, rate: "5.00", keywords: "4K, Bellesa Films", default_thumb: { src: "https://static-ca-cdn.eporner.com/thumbs/static4/1/17/177/17707789/15_360.jpg" } }
 ];
 
 function parseContext(ctx) {
@@ -105,7 +94,7 @@ async function httpGet(url, referer) {
   if (requestError) throw requestError;
 
   if (response && typeof response.text === "function") {
-    if (!response.ok) throw new Error(`EPORNER HTTP ${response.status}`);
+    if (response.ok === false || Number(response.status || response.statusCode) >= 400) throw new Error(`EPORNER HTTP ${response.status}`);
     const text = await response.text();
     if (url.includes("/api/") || /^\s*[\[{]/.test(text)) {
       try { return JSON.parse(text); } catch (_) {}
@@ -193,7 +182,7 @@ function getManifest() {
     id: "eporner-mini-library",
     name: "EPORNER-Alan",
     title: "EPORNER-Alan",
-    version: "1.0.10",
+    version: "1.0.11",
     author: "Alan huang",
     logo: EP_LOGO,
     icon: EP_LOGO,
@@ -204,19 +193,12 @@ function getManifest() {
   };
 }
 
-function getHome() {
-  const bootstrap = EP_BOOTSTRAP_VIDEOS.map(videoItem);
+async function getHome() {
+  const latest = await getHomeSection({ sectionId: EP_SECTIONS[0].id });
   return {
-    pageType: "home",
-    id: "eporner-home",
-    title: "EPORNER-Alan",
-    heroAspectRatio: "16:9",
-    hero: bootstrap,
-    sections: [{
-      id: "bootstrap", title: "推荐视频", style: "discover.standard", contentType: "movie",
-      lazy: false, isLazy: false, items: bootstrap,
-      moreAction: { type: "category", pageId: "latest-4k", title: "最新 4K", itemAspectRatio: "16:9" }
-    }].concat(EP_SECTIONS.map(section => ({
+    pageType: "home", id: "eporner-home", title: "EPORNER-Alan",
+    heroAspectRatio: "16:9", hero: latest.items.slice(0, 6),
+    sections: [latest].concat(EP_SECTIONS.slice(1).map(section => ({
       id: section.id, title: section.title, style: section.style, contentType: "movie",
       lazy: true, isLazy: true, items: [],
       loadAction: { type: "custom", id: section.id, sectionId: section.id, title: section.title },
@@ -229,7 +211,7 @@ async function getHomeSection(ctx) {
   const sectionId = String(contextValue(ctx, ["sectionId", "pageId", "id"], "latest-4k"));
   const section = EP_SECTIONS.find(item => item.id === sectionId) || EP_SECTIONS[0];
   try {
-    const result = await loadVideos(section.query, 1, section.order, 18);
+    const result = await loadVideos(section.query, 1, section.order, 24);
     const items = section.windowDays ? result.items.filter(function (item) { return withinDays(item.added, section.windowDays); }) : result.items;
     return {
       id: section.id, title: section.title, style: section.style, contentType: "movie",
@@ -254,7 +236,7 @@ async function getCategory(ctx) {
   const items = section.windowDays ? result.items.filter(function (item) { return withinDays(item.added, section.windowDays); }) : result.items;
   return {
     pageType: "category", id: section.id, title: section.title, style: "media.posterGrid", itemAspectRatio: "16:9",
-    page, hasMore: result.hasMore, items, selectedSortValue: selectedOrder,
+    page, hasMore: result.hasMore && !(section.windowDays && selectedOrder === "latest" && result.items.length > items.length), items, selectedSortValue: selectedOrder,
     sort: [
       { id: "latest", title: "最新 4K", value: "latest" },
       { id: "most-popular", title: "最多观看 4K", value: "most-popular" }
@@ -359,6 +341,7 @@ function compactHash(hash) {
 async function getSignedSources(id) {
   const embedURL = `${EP_SITE}/embed/${id}/`;
   const html = String(await httpGet(embedURL, `${EP_SITE}/`));
+  if (/this video is no longer available/i.test(html)) throw new Error("该视频已下架，请选择其他视频");
   const hash = html.match(/EP\.video\.player\.hash\s*=\s*['"]([a-f0-9]{32})['"]/i)?.[1];
   const token = compactHash(hash);
   if (!token) throw new Error("EPORNER 播放页没有返回有效 hash");

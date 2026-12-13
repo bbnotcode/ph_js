@@ -1044,3 +1044,18 @@ test('Olevod mobile tries the same category tab on missing or short navigation r
   assert.equal(list.items.length, 48);
   assert.equal(list.nextPage, 2);
 });
+
+test('EPORNER home uses 24 live results and unavailable videos report their actual status', async () => {
+  const c = load('eporner-mini-library 2.js');
+  const videos = Array.from({length:24}, (_, i) => ({ id: String(100000000+i), title: '4K demo' }));
+  c.Widget.http.get = async url => {
+    const api = url.includes('/api/');
+    if (api) assert.equal(new URL(url).searchParams.get('per_page'), '24');
+    return { status: 200, text: async () => api ? JSON.stringify({videos,page:1,total_pages:2}) : 'This video is no longer available.' };
+  };
+  const h = await c.getHome();
+  assert.deepEqual(plain(h.sections[0].items.map(x => x.id)), videos.map(x => x.id));
+  assert.equal(h.hero[0].id, videos[0].id);
+  assert.equal((await c.getCategory({pageId:'latest-4k'})).hasMore, true);
+  await assert.rejects(c.getSignedSources(videos[0].id), /已下架/);
+});
