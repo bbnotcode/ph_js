@@ -1188,3 +1188,61 @@ test('SpankBang full shelves accept reordered attributes and retry an empty firs
   assert.equal((await c.getHome({})).sections[0].items.length,64);
   assert.equal((await c.getHomeSection({sectionId:'trending'})).items.length,64);
 });
+
+test('domestic Madou retries a single transient playlist failure only at play time', async () => {
+  const c = load('madou8-domestic-mini-library.js');
+  const ctx = { itemId: 'https://madou8.pw/video/vid/101', videoUid: 'sample' };
+  const url = 'https://cdn.test/720p/sample.m3u8';
+  c.fetchStreamInfo = async () => ({ playlist: [{ url }] });
+  let calls = 0;
+  c.fetchHlsText = async () => ++calls === 1 ? '#EXTM3U\n' : media;
+  assert.equal((await c.resolvePlayback(ctx)).url, url);
+  assert.equal(calls, 2);
+  calls = 0;
+  c.fetchHlsText = async () => { calls++; throw Error('502'); };
+  await assert.rejects(c.resolvePlayback(ctx), /播放线路检查失败/);
+  assert.equal(calls, 2);
+  calls = 0;
+  c.fetchHlsText = async () => { calls++; return media; };
+  await c.resolvePlayback(ctx);
+  assert.equal(calls, 1);
+});
+
+test('Madou resolves relative variants against the redirected master and returns the final media URL', async () => {
+  const c = load('madou8-domestic-mini-library.js');
+  const calls = [];
+  c.Widget.http.get = async url => {
+    calls.push(url);
+    return calls.length === 1
+      ? { finalURL: 'https://cdn.test/path/index.png', data: '#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=1280x720\n720.m3u8' }
+      : { responseURL: 'https://cdn.test/path/stream.m3u8', data: media };
+  };
+  const result = await c.chooseStream({}, [{url:'https://example.test/api/hls/v'}], 0, 'https://example.test/');
+  assert.equal(calls[1], 'https://cdn.test/path/720.m3u8');
+  assert.equal(result.url, 'https://cdn.test/path/stream.m3u8');
+});
+
+test('Madou backup is opt-in, direct first, limited to the original gateway and never forwards site headers', async () => {
+  const c = load('madou8-domestic-mini-library.js');
+  const ctx = { itemId: 'https://madou8.pw/video/vid/101', videoUid:'test' };
+  let line = 'https://rou666.net/api/hls/abcdef1234567?other=unused';
+  c.fetchStreamInfo = async () => ({ playlist: [{ url: line }] });
+  let calls = 0;
+  c.Widget.http.get = async (url, opts) => {
+    calls++;
+    assert.equal(url, 'https://example.test/hls/abcdef1234567/index.m3u8');
+    assert.deepEqual(Object.keys(opts.headers), ['Accept']);
+    return {data: media};
+  };
+  c.fetchHlsText = async () => { throw Error('502'); };
+  await assert.rejects(c.resolvePlayback(ctx));
+  ctx.rouBackupOrigin = 'https://example.test/';
+  const result = await c.resolvePlayback(ctx);
+  assert.deepEqual(plain(result.headers), {});
+  c.fetchHlsText = async () => media;
+  assert.equal((await c.resolvePlayback(ctx)).url, line);
+  c.fetchHlsText = async () => { throw Error('502'); };
+  line = line.replace('rou666.net', 'other.test');
+  await assert.rejects(c.resolvePlayback(ctx));
+  assert.equal(calls, 1);
+});

@@ -8,7 +8,7 @@ const WidgetMetadata = {
   id: 'madou8-domestic-mini-library',
   name: '麻豆视频·国产-Alan',
   title: '麻豆视频·国产-Alan',
-  version: '1.2.3',
+  version: '1.2.4',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: MADOU8_DEFAULT_BASE,
@@ -33,7 +33,8 @@ function getManifest() {
     icon: WidgetMetadata.icon, description: WidgetMetadata.description,
     capabilities: { home: true, category: true, detail: true, search: true, resourceVersions: true, playback: true, aggregation: true, playbackHistory: true, resourceMatching: false },
     aggregation: { search: true, playbackHistory: true, resourceMatching: false },
-    parameters: [{ name: 'baseUrl', title: '站点地址', type: 'input', value: MADOU8_DEFAULT_BASE, defaultValue: MADOU8_DEFAULT_BASE, required: true, description: '站点更换域名时可在此修改。' }]
+    parameters: [{ name: 'baseUrl', title: '站点地址', type: 'input', value: MADOU8_DEFAULT_BASE, defaultValue: MADOU8_DEFAULT_BASE, required: true, description: '站点更换域名时可在此修改。' },
+      { name: 'rouBackupOrigin', title: '国产区备用线路地址', type: 'input', value: '', defaultValue: '', required: false, description: '留空关闭。仅在 rou666 直连检查失败时使用自有的 HTTPS 转发服务，会消耗其流量。' }]
   };
 }
 
@@ -143,7 +144,28 @@ async function resolvePlayback(ctx) {
   if (!uid) throw new Error('播放解析失败：详情页未找到 video_uid');
   const info = await fetchStreamInfo(ctx, uid, url);
   const requestedHeight = positiveInt(ctx.qualityId || decodeVersionId(ctx.versionId).height, 0);
-  const chosen = await chooseStream(ctx, info.playlist || [], requestedHeight, url);
+  const lines = info.playlist || [];
+  let chosen;
+  try {
+    chosen = await chooseStream(ctx, lines, requestedHeight, url);
+  } catch (error) {
+    // A single CDN line can return a partial or temporary error response.
+    // Retry once at play time only, after exhausting the actual alternatives.
+    if (lines.length !== 1 || !lines[0] || !/^https?:\/\//i.test(String(lines[0].url || ''))) throw error;
+    try {
+      chosen = await chooseStream(ctx, lines, requestedHeight, url);
+    } catch (retryError) {
+      const origin = String(contextValue(ctx, 'rouBackupOrigin')).trim().replace(/\/+$/, '');
+      const match = /^https:\/\/rou666\.net\/api\/hls\/([A-Za-z0-9_-]{12,80})(?:[?#].*)?$/i.exec(lines[0].url);
+      if (!match || !/^https:\/\/[a-z0-9.-]+$/i.test(origin)) throw retryError;
+      const backup = origin + '/hls/' + match[1] + '/index.m3u8';
+      const response = await httpGet(backup, { headers: { Accept: 'application/vnd.apple.mpegurl,*/*' } });
+      const body = await unwrapResponse(response);
+      if (Number(response && (response.statusCode || response.status)) >= 400 ||
+          !/^\s*#EXTM3U/i.test(body) || !/#EXTINF:/i.test(body)) throw retryError;
+      return { url: backup, container: 'm3u8', headers: {}, startPositionSeconds: 0, isLive: false, streamKind: 'vod' };
+    }
+  }
   if (!chosen || !chosen.url) throw new Error('播放解析失败：流接口未返回可播放的 M3U8');
   return { url: chosen.url, container: 'm3u8', headers: playbackHeaders(ctx, url), startPositionSeconds: 0, isLive: false, streamKind: 'vod' };
 }
@@ -192,12 +214,13 @@ async function chooseStream(ctx, playlist, requestedHeight, detailUrl) {
     const item = playlist[i];
     if (!item || !/^https?:\/\//i.test(String(item.url || ''))) continue;
     try {
-      const body = await fetchHlsText(ctx, item.url, detailUrl);
-      const variants = parseMaster(body, item.url).sort(function (a, b) { return b.height - a.height; });
+      const line = { url: item.url };
+      const body = await fetchHlsText(ctx, item.url, detailUrl, line);
+      const variants = parseMaster(body, line.url).sort(function (a, b) { return b.height - a.height; });
       if (!variants.length) {
         if (!/#EXTINF/i.test(body)) continue;
         const inferred = inferQuality(item.url) || { url: item.url, height: 0 };
-        inferred.url = item.url; remember(inferred);
+        inferred.url = line.url; remember(inferred);
         if (requestedHeight && inferred.height === requestedHeight) return inferred;
       } else {
         const ordered = requestedHeight
@@ -205,7 +228,7 @@ async function chooseStream(ctx, playlist, requestedHeight, detailUrl) {
         for (let j = 0; j < ordered.length; j++) {
           if (!requestedHeight && fallback && ordered[j].height <= fallback.height) continue;
           try {
-            if (!/#EXTINF/i.test(await fetchHlsText(ctx, ordered[j].url, detailUrl))) continue;
+            if (!/#EXTINF/i.test(await fetchHlsText(ctx, ordered[j].url, detailUrl, ordered[j]))) continue;
             remember(ordered[j]);
             if (requestedHeight && ordered[j].height === requestedHeight) return ordered[j];
             break;
@@ -218,9 +241,13 @@ async function chooseStream(ctx, playlist, requestedHeight, detailUrl) {
   throw new Error('播放线路检查失败：所有线路均未返回有效的 HLS 媒体清单');
 }
 
-async function fetchHlsText(ctx, url, detailUrl) {
-  const body = await fetchText(ctx, url, playbackHeaders(ctx, detailUrl));
-  if (!/^\s*#EXTM3U/i.test(body)) throw new Error('HLS 清单无效：' + url);
+async function fetchHlsText(ctx, url, detailUrl, resolved) {
+  const response = await httpGet(url, { headers: playbackHeaders(ctx, detailUrl) });
+  const status = Number(response && (response.statusCode || response.status));
+  const body = await unwrapResponse(response);
+  if (status >= 400 || !/^\s*#EXTM3U/i.test(body)) throw new Error('HLS 清单无效');
+  const finalUrl = response && (response.finalURL || response.urlEffective || response.responseURL || response.url);
+  if (resolved && /^https?:\/\//i.test(finalUrl)) resolved.url = finalUrl;
   return body;
 }
 
