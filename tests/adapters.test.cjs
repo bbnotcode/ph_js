@@ -941,3 +941,18 @@ test('Bad News keeps complete shelves and uses navigation rather than item count
   c.loadCategory = async () => { throw Error('offline'); };
   assert.equal((await c.getCategory({ page: 1 })).hasMore, false);
 });
+
+test('Bad News category links do not pin the first page when the host advances', async () => {
+  const c = load('bad-news-mini-library.js');
+  const pages = [];
+  c.loadCategory = async (id, page) => {
+    pages.push(page);
+    return { html: '<a href="/page-8" class="last-page">Last</a>', items: [{ id: String(page) }] };
+  };
+  const action = (await c.getHome()).sections[0].moreAction;
+  assert.equal(action.page, undefined);
+  assert.equal((await c.getHomeSection({ sectionId: 'porn' })).moreAction.page, undefined);
+  const result = await c.getCategory(JSON.stringify({ ...action, page: 1, pagination: { page: 2 } }));
+  assert.equal(result.page, 2);
+  assert.equal(pages.at(-1), 2);
+});

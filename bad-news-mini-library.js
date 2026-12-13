@@ -241,7 +241,7 @@ function categoryPath(id, page) {
 function getManifest() {
   return {
     id: "bad-news-media", name: "Bad News-Alan", title: "Bad News 视频-Alan",
-    version: "1.0.5", author: "Alan huang", site: SITE, logo: LOGO, icon: LOGO,
+    version: "1.0.6", author: "Alan huang", site: SITE, logo: LOGO, icon: LOGO,
     description: "bad.news 短视频、长视频与 H 动漫原生媒体库。",
     capabilities: { home: true, category: true, detail: true, search: true, resourceVersions: true, playback: true, resourceMatching: false },
     aggregation: { search: true, playbackHistory: true, resourceMatching: false }
@@ -277,7 +277,7 @@ async function getHome() {
     id: s.id, title: s.title, style: s.style, contentType: "movie",
     lazy: false, isLazy: false,
     subtitle: results[index].error, items: results[index].items,
-    moreAction: { type: "category", id: s.id, pageId: s.id, title: s.title, page: 1, itemAspectRatio: s.id === "dm" ? "2:3" : "16:9" }
+    moreAction: { type: "category", id: s.id, pageId: s.id, title: s.title, itemAspectRatio: s.id === "dm" ? "2:3" : "16:9" }
   }));
   return {
     pageType: "home", id: "bad-news-home", title: "Bad News-Alan", heroAspectRatio: "16:9",
@@ -290,7 +290,7 @@ async function getHomeSection(ctx) {
   const meta = sectionMeta(id);
   try {
     const result = await loadCategory(id, 1);
-    return { id, title: meta.title, style: meta.style, contentType: "movie", lazy: false, isLazy: false, items: result.items, moreAction: { type: "category", id, pageId: id, title: meta.title, page: 1, itemAspectRatio: id === "dm" ? "2:3" : "16:9" } };
+    return { id, title: meta.title, style: meta.style, contentType: "movie", lazy: false, isLazy: false, items: result.items, moreAction: { type: "category", id, pageId: id, title: meta.title, itemAspectRatio: id === "dm" ? "2:3" : "16:9" } };
   } catch (e) {
     const fallback = fallbackItems(id);
     return { id, title: meta.title, subtitle: e?.message || "加载失败", style: meta.style, contentType: "movie", lazy: false, isLazy: false, items: fallback };
@@ -299,7 +299,9 @@ async function getHomeSection(ctx) {
 
 async function getCategory(ctx) {
   const id = text(pick(ctx, ["pageId", "id"], "porn"));
-  const page = pageNumber(pick(ctx, ["page", "currentPage", "pageNumber", "pageIndex", "pg", "from"], 1));
+  const request = ctxObject(ctx);
+  const page = pageNumber(request.pagination?.page ?? request.pageInfo?.page ??
+    pick(request, ["page", "currentPage", "pageNumber", "pageIndex", "pg", "from"], 1));
   const meta = sectionMeta(id);
   let result;
   try { result = await loadCategory(id, page); }
