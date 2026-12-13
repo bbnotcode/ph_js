@@ -831,3 +831,26 @@ test('JAVGG browser blob-only output reports a capability failure without fake m
   c.Widget.browser={async fetch(){return {mediaSources:['blob:https://player.test/example'],html:'<video src="blob:https://player.test/example">'};}};
   await assert.rejects(c.resolvePlayback({versionId:c.encodePayload({playerUrl:'https://player.test/e/abc'})}),/stage=browser-blob-only/);
 });
+
+test('123AV searches by keyword and follows the actual pager for 12, 24 and 48 cards', async () => {
+  const c = load('123av-mini-library.js');
+  const requests = [];
+  c.Widget.http.get = async url => {
+    requests.push(url);
+    const page = Number(new URL(url).searchParams.get('page'));
+    const size = [0, 12, 24, 48][page];
+    const cards = Array.from({length: size}, (_, i) =>
+      '<div class="card"><a href="/en/v/' + page + '-' + i + '"><img src="/thumb.jpg" alt="sample"></a></div>').join('');
+    const next = page === 1 ? '<a href="/en/search?keyword=test&amp;page=2">2</a>' :
+      page === 2 ? '<a href="/more" rel="next">More</a>' : '<a href="/en/search?page=40">40</a>';
+    return { status: 200, data: cards + '<nav>' + next + '</nav>' };
+  };
+  for (const [page, count] of [[1, 12], [2, 24], [3, 48]]) {
+    const result = await c.search(JSON.stringify({ keyword: 'A&B #tag', pagination: { page } }));
+    assert.equal(requests.at(-1), 'https://123av.com/en/search?keyword=A%26B%20%23tag&page=' + page);
+    assert.equal(result.hasMore, page < 3);
+    assert.equal(result.items.length, count);
+    assert.equal(new Set(result.items.map(item => item.id)).size, count);
+    assert.equal(c.detailURLFromItem(result.items.at(-1)), 'https://123av.com/en/v/' + page + '-' + (count - 1));
+  }
+});

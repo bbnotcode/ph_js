@@ -11,7 +11,7 @@ const WidgetMetadata = {
   id: '123av-mini-library',
   name: '123AV-Alan',
   title: '123AV-Alan',
-  version: '1.1.2',
+  version: '1.1.3',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: AV123_DEFAULT_BASE,
@@ -152,7 +152,7 @@ async function getCategory(ctx) {
       style: 'media.posterGrid',
       itemAspectRatio: '16:9',
       page: page,
-      hasMore: hasNextPage(html, page, items),
+      hasMore: hasNextPage(html, page),
       selectedSortValue: sortValue || '',
       sort: supportsSort(pageId) ? AV123_SORTS : undefined,
       items: items
@@ -292,10 +292,12 @@ async function search(ctx) {
   }
 
   let items = [];
+  let hasMore = false;
   try {
-    const searchUrl = baseURL(ctx) + '/en/search?q=' + encodeURIComponent(query) + '&page=' + page;
+    const searchUrl = baseURL(ctx) + '/en/search?keyword=' + encodeURIComponent(query) + '&page=' + page;
     const html = await fetchText(ctx, searchUrl);
     items = parseCards(ctx, html);
+    hasMore = items.length > 0 && hasNextPage(html, page);
   } catch (error) {
     items = [];
   }
@@ -310,7 +312,7 @@ async function search(ctx) {
     title: '搜索结果',
     keyword: query,
     page: page,
-    hasMore: items.length >= 18,
+    hasMore: hasMore,
     items: items
   };
 }
@@ -669,11 +671,14 @@ function labeledLinkedValue(html, label) {
   return firstMatch(labeledValue(html, label), /<a\b[^>]*>([\s\S]*?)<\/a>/i) || labeledValue(html, label);
 }
 
-function hasNextPage(html, page, items) {
-  const source = String(html || '');
-  return new RegExp('[?&]page=' + (page + 1) + '\\b').test(source) ||
-    source.indexOf('rel="next"') >= 0 ||
-    (items && items.length >= 24);
+function hasNextPage(html, page) {
+  // Read pagination links instead of guessing from the number of cards.
+  const links = String(html || '').match(/<a\b[^>]*>/gi) || [];
+  const next = new RegExp('[?&]page=' + (page + 1) + '(?:&|#|$)');
+  return links.some(function (link) {
+    const href = firstMatch(link, /\bhref=["']([^"']+)["']/i).replace(/&amp;/gi, '&');
+    return !!href && (next.test(href) || /\brel=["']next["']/i.test(link));
+  });
 }
 
 function toWideItem(item) {
