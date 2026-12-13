@@ -21,14 +21,6 @@
     "missav-mini-library-CloudFlare.js": {
       "version": "1.0.7",
       "sha256": "0b3b348c0efcecdfb091a7822c265812faaf9d59d4cf70c04cb6d7caa60b9cc4"
-    },
-    "missav-mini-library-download-working.js": {
-      "version": "1.5.9",
-      "sha256": "20f5cc483a756e52a7eab4d306a978c8b1d1bf04c75a3d3584c68a1915d15ce6"
-    },
-    "missav-mini-library-download-working 6.js": {
-      "version": "1.5.9",
-      "sha256": "20f5cc483a756e52a7eab4d306a978c8b1d1bf04c75a3d3584c68a1915d15ce6"
     }
   },
   "supersededFiles": {
@@ -49,6 +41,18 @@
       "sha256": "761d79a9a4e96ced1484bede83d123dc6cc9af5cc94f13fdc49bc26f84b810e1",
       "replacementVersion": "1.0.4",
       "reason": "Normalize JSON contexts and read asynchronous HTTP bodies without changing media selection."
+    },
+    "missav-mini-library-download-working 6.js": {
+      "version": "1.5.9",
+      "sha256": "20f5cc483a756e52a7eab4d306a978c8b1d1bf04c75a3d3584c68a1915d15ce6",
+      "replacementVersion": "1.5.13",
+      "reason": "Keep all cards and isolate missing MissAV homepage sections."
+    },
+    "missav-mini-library-download-working.js": {
+      "version": "1.5.9",
+      "sha256": "20f5cc483a756e52a7eab4d306a978c8b1d1bf04c75a3d3584c68a1915d15ce6",
+      "replacementVersion": "1.5.13",
+      "reason": "Keep all cards and isolate missing MissAV homepage sections."
     }
   }
 }

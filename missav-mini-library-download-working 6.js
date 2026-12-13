@@ -12,7 +12,7 @@ const WidgetMetadata = {
   id: 'missav-mini-library',
   name: 'MissAV-Alan',
   title: 'MissAV-Alan',
-  version: '1.5.12',
+  version: '1.5.13',
   author: 'Alan huang',
   logo: MISSAV_LOGO,
   icon: MISSAV_LOGO,
@@ -410,7 +410,7 @@ async function getHomeSection(ctx) {
     const items = filterCategoryItems(
       parseCards(mediaListBlock(html), section.title, ctx),
       section
-    ).slice(0, 18);
+    );
     rememberCategoryArtwork(ctx, section.id, items);
     return {
       id: section.id,
@@ -507,12 +507,12 @@ async function personalizedRecommendationSection(ctx, section) {
   const homeURL = entryURL(ctx);
   const browserText = await browserHTML(ctx, homeURL, homeURL);
   if (browserText) {
-    items = parseCards(sectionBlock(browserText, section.title), section.title, ctx).slice(0, 18);
+    items = parseCards(sectionBlock(browserText, section.title), section.title, ctx);
   }
   if (!items.length) {
     try {
       const fallbackHTML = await fetchText(ctx, randomPageURL(ctx, 1), homeURL);
-      items = parseCards(fallbackHTML, section.title, ctx).slice(0, 18);
+      items = parseCards(fallbackHTML, section.title, ctx);
     } catch (error) {
       return verificationSection(ctx, section.id, section.title, section.style, homeURL, error);
     }
@@ -1644,7 +1644,7 @@ function parseHomeSections(ctx, html) {
   for (let index = 0; index < titles.length; index += 1) {
     const title = titles[index];
     const block = sectionBlock(html, title);
-    const items = parseCards(block, title, ctx).slice(0, 18);
+    const items = parseCards(block, title, ctx);
     if (!items.length) continue;
     const predefined = findSection(title);
     sections.push({
@@ -2626,10 +2626,13 @@ function paginationInfo(html, page, itemCount) {
 
 function sectionBlock(html, title) {
   const source = String(html || '');
-  const index = source.search(new RegExp('<h[12][^>]*>\\s*' + escapeRegExp(title), 'i'));
-  if (index < 0) return source;
-  const next = source.slice(index + 10).search(/<h[12][^>]*>/i);
-  return source.slice(index, next >= 0 ? index + 10 + next : undefined);
+  const headings = Array.from(source.matchAll(/<h([12])\b[^>]*>([\s\S]*?)<\/h\1>/gi));
+  const index = headings.findIndex(function (m) {
+    return cleanText(m[2]).startsWith(title);
+  });
+  if (index < 0) return '';
+  const next = headings[index + 1];
+  return source.slice(headings[index].index, next ? next.index : undefined);
 }
 
 function sectionStyle(title) {
@@ -2755,7 +2758,7 @@ async function fetchActorAvatar(ctx, url) {
     const image = firstNonEmpty(
       metaContent(html, 'property', 'og:image'),
       metaContent(html, 'name', 'twitter:image'),
-      pickImage(sectionBlock(html, '女优')),
+      pickImage(sectionBlock(html, '女优') || html),
       pickImage(html)
     );
     return absoluteURL(ctx, image);

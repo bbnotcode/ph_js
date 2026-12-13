@@ -248,16 +248,12 @@ const restoredIds = {
   'asmrlib-mini-library.js': 'asmrlib',
   'madou8-mini-library 5.js': 'madou8-mini-library',
   'missav-mini-library-CloudFlare.js': 'missav-mini-library',
-  'missav-mini-library-download-working.js': 'missav-mini-library',
-  'missav-mini-library-download-working 6.js': 'missav-mini-library'
 };
 assert.deepEqual(Object.keys(restoration.files).sort(), Object.keys(restoredIds).sort());
 const metadataVersions = {
   'sexbjcam-mini-library.js': '1.1.10',
   'asmrlib-mini-library.js': '1.2.3',
   'madou8-mini-library 5.js': '1.1.3',
-  'missav-mini-library-download-working.js': '1.5.12',
-  'missav-mini-library-download-working 6.js': '1.5.12'
 };
 for (const [file, original] of Object.entries(restoration.files)) {
   const version = metadataVersions[file] || original.version;
@@ -956,3 +952,27 @@ test('Bad News category links do not pin the first page when the host advances',
   assert.equal(result.page, 2);
   assert.equal(pages.at(-1), 2);
 });
+
+for (const file of ['missav-mini-library-download-working 6.js', 'missav-mini-library-download-working.js']) {
+  test(file + ': complete shelves, independent headings and preserved public API', async () => {
+    const c = load(file);
+    const manifest = c.getManifest();
+    assert.equal(manifest.id, 'missav-mini-library');
+    assert.equal(manifest.version, restoration.supersededFiles[file].replacementVersion);
+    assert.ok(manifest.name.endsWith('-Alan') && manifest.aggregation.search);
+    for (const key of ['getHome', 'getHomeSection', 'getCategory', 'getDetail', 'getResourceVersions', 'resolvePlayback', 'search']) {
+      assert.equal(typeof c[key], 'function');
+    }
+    const sample = n => Array.from({length:n}, (_,i) => '<article><a href="/cn/demo-'+(100+i)+'" title="Demo '+i+'"><img src="https://example.org/'+i+'.jpg">Demo '+i+'</a></article>').join('');
+    const html = '<h2><a>最近更新</a></h2>' + sample(48) + '<h2>新作上市</h2>' + sample(24);
+    const shelves = c.parseHomeSections({}, html);
+    assert.deepEqual(plain(shelves.map(x => [x.id, x.items.length])), [['new-release', 24], ['latest', 48]]);
+    c.fetchText = async () => sample(48);
+    const shelf = await c.getHomeSection({ sectionId: 'latest' });
+    assert.equal(shelf.items.length, 48);
+    const page = await c.getCategory({ pageId: 'latest', page: 1 });
+    assert.deepEqual(plain(shelf.items.map(x => x.id)), plain(page.items.map(x => x.id)));
+    c.browserHTML = async () => '<h2>推荐给你</h2>' + sample(24);
+    assert.equal((await c.getHomeSection({ sectionId: 'recommended' })).items.length, 24);
+  });
+}
