@@ -1152,3 +1152,18 @@ test('IYF selects the anonymous 576p entry, respects restrictions and resolves s
   c.iyfJSON = async () => [{ charge:0, flvPathList:[{result:'https://example.org/short.m3u8'}] }];
   assert.equal(await c.iyfPublicStream('short',true),'https://example.org/short.m3u8');
 });
+
+test('Manko keeps the full 24-item latest page on initial load and reload', async () => {
+  const c = load('manko-fun-mini-library.js');
+  const items = Array.from({ length:24 }, (_, id) => ({ id:String(id) }));
+  c.getCategory = async () => ({ items });
+  assert.deepEqual(plain((await c.getHome()).sections[0].items), items);
+  assert.deepEqual(plain((await c.getHomeSection({ sectionId:'new' })).items), items);
+});
+
+test('Manko refreshes player origin per film without sending the embed query', async () => {
+  const c = load('manko-fun-mini-library.js');
+  c.apiGet = async () => ({wasabi_embed_url:'https://embed.example.org/player?movie=demo',wasabi_url_1:'https://example.org/live.m3u8'});
+  const r = await c.resolvePlayback({itemId:'film'});
+  assert.deepEqual(plain(r.headers), {Origin:'https://embed.example.org',Referer:'https://embed.example.org/'});
+});
