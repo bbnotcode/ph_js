@@ -1260,3 +1260,37 @@ test('Madou limits direct checks when a single gateway has a configured alternat
   await c.resolvePlayback(ctx);
   assert.deepEqual(timeouts, [5, 10]);
 });
+
+test('PB365 retains all 24 home and weekly items and a short final ranking page uses the full offset', async () => {
+  const c = load('pb365-mini-library.js');
+  c.fetchHTML = async () => Array.from({length:24}, (_, i) => '<div class="thumbnail"><a href="/video-' + (101+i) + '.htm"><img src="/a.jpg"></a><h3><a>Item ' + i + '</a></h3></div>').join('') + '<nav></nav>';
+  assert.equal((await c.getHome({})).sections[0].items.length, 24);
+  assert.equal((await c.getHomeSection({sectionId:'weekly'})).items.length, 24);
+  assert.equal(c.ranked([{}], {id:'weekly'}, 3)[0].rank, 49);
+});
+
+test('PB365 uses the current hot listing and the canonical detail page without consuming its one-use stream', async () => {
+  const c = load('pb365-mini-library.js');
+  const calls = [];
+  c.Widget.http.get = async (url, opts) => {
+    calls.push(url);
+    return {data:'video_url=https%3A%2F%2Fexample.test%2Fone.m3u8&poster=1'};
+  };
+  await c.getCategory({pageId:'hot', page:2, baseUrl:'https://pb365.nl'});
+  const play = await c.resolvePlayback({itemId:'12345'});
+  assert.equal(play.url, 'https://example.test/one.m3u8');
+  assert.deepEqual(calls,['https://hsex1.net/list-2.htm?sort=hot','https://hsex1.net/video-12345.htm']);
+  assert.equal(c.baseURL({baseUrl:'https://example.test'}), 'https://example.test');
+});
+
+test('PB365 retries a transient list failure once and preserves the page number', async () => {
+  const c = load('pb365-mini-library.js');
+  const urls = [];
+  c.Widget.http.get = async url => {
+    urls.push(url);
+    return urls.length === 1 ? {status:503} : {status:200, data:'<nav>list-3.htm</nav>'};
+  };
+  const page = await c.getCategory({pageId:'latest',page:2});
+  assert.equal(page.hasMore, true);
+  assert.deepEqual(urls, Array(2).fill('https://hsex1.net/list-2.htm?sort=new'));
+});

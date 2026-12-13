@@ -1,6 +1,6 @@
 // @name 片吧365 Tv
 
-const PB365_DEFAULT_BASE = 'https://pb365.nl';
+const PB365_DEFAULT_BASE = 'https://hsex1.net';
 const PB365_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const PB365_LOGO = PB365_DEFAULT_BASE + '/android-chrome-192x192.png';
 
@@ -8,7 +8,7 @@ const WidgetMetadata = {
   id: 'pb365-mini-library',
   name: '片吧365 Tv-Alan',
   title: '片吧365 Tv-Alan',
-  version: '1.0.2',
+  version: '1.0.3',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: PB365_DEFAULT_BASE,
@@ -21,7 +21,7 @@ const PB365_CATEGORIES = [
   { id: 'latest', title: '最新', prefix: 'list', style: 'discover.standard' },
   { id: 'weekly', title: '周榜', prefix: 'top7_list', style: 'discover.ranked' },
   { id: 'monthly', title: '月榜', prefix: 'top_list', style: 'discover.ranked' },
-  { id: 'hot', title: '最热', prefix: 'hot_list', style: 'discover.posterCompact' },
+  { id: 'hot', title: '最热', prefix: 'list', style: 'discover.posterCompact' },
   { id: 'five-minutes', title: '5 分钟以上', prefix: '5min_list', style: 'discover.posterCompact' },
   { id: 'ten-minutes', title: '10 分钟以上', prefix: 'long_list', style: 'discover.posterCompact' }
 ];
@@ -71,7 +71,7 @@ async function getHome(ctx) {
   let latest = [];
   let latestError = '';
   try {
-    latest = parseVideoCards(await fetchHTML(ctx, categoryURL(ctx, PB365_CATEGORIES[0], 1, 'new')), ctx).slice(0, 20);
+    latest = parseVideoCards(await fetchHTML(ctx, categoryURL(ctx, PB365_CATEGORIES[0], 1, 'new')), ctx);
   } catch (error) {
     latestError = errorMessage(error);
   }
@@ -106,7 +106,7 @@ async function getHome(ctx) {
 async function getHomeSection(ctx) {
   const category = findCategory(value(ctx, ['sectionId', 'pageId', 'id'], 'latest'));
   try {
-    const items = parseVideoCards(await fetchHTML(ctx, categoryURL(ctx, category, 1, defaultSort(category))), ctx).slice(0, 20);
+    const items = parseVideoCards(await fetchHTML(ctx, categoryURL(ctx, category, 1, defaultSort(category))), ctx);
     return {
       id: category.id,
       title: category.title,
@@ -212,7 +212,7 @@ async function resolvePlayback(ctx) {
   const id = videoId(value(ctx, ['itemId', 'id', 'videoId'], ''));
   if (!id) throw new Error('片吧365播放：缺少影片 ID');
   const referer = baseURL(ctx) + '/video-' + id + '.htm';
-  const html = await fetchHTML(ctx, referer + '?play=' + Date.now());
+  const html = await fetchHTML(ctx, referer, true);
   const gateway = decodeURLValue(firstMatch(html, /video_url=([^&"']+)/i));
   if (!gateway || !/^https?:\/\//i.test(gateway)) throw new Error('片吧365播放：详情页未提供 HLS 地址');
   // 此站的 HLS 令牌只能完整读取一次。不能在这里预请求清单，否则原生播放器
@@ -315,7 +315,7 @@ function recommendationHTML(html) {
 
 function ranked(items, category, page) {
   if (!category || (category.id !== 'weekly' && category.id !== 'monthly')) return items;
-  const offset = (positiveInt(page, 1) - 1) * Math.max(items.length, 20);
+  const offset = (positiveInt(page, 1) - 1) * 24;
   return items.map(function (item, index) { item.rank = offset + index + 1; return item; });
 }
 
@@ -337,8 +337,20 @@ function parseTotalPages(html, prefix) {
   return max;
 }
 
-async function fetchHTML(ctx, url) {
-  const response = await fetchResponse(url, pageHeaders(ctx), 15);
+async function fetchHTML(ctx, url, fresh) {
+  const headers = pageHeaders(ctx);
+  if (fresh) headers['Cache-Control'] = 'no-cache';
+  let response;
+  // Retry a transient listing failure once, never prefetch the one-use gateway.
+  const listing = /_?list-\d+\.htm(?:[?]|$)/.test(url);
+  try {
+    response = await fetchResponse(url, headers, listing ? 8 : 15);
+  } catch (error) {
+    if (!listing) throw error;
+  }
+  if (listing && (!response || responseStatus(response) >= 500)) {
+    response = await fetchResponse(url, headers, 8);
+  }
   const text = await responseText(response);
   const status = responseStatus(response);
   if (status && (status < 200 || status >= 400)) throw new Error('站点返回 HTTP ' + status);
@@ -419,7 +431,10 @@ function value(ctx, keys, fallback) {
   return fallback;
 }
 
-function baseURL(ctx) { return stringValue(value(ctx, ['baseUrl'], PB365_DEFAULT_BASE)).replace(/\/+$/, ''); }
+function baseURL(ctx) {
+  const base = stringValue(value(ctx, ['baseUrl'], PB365_DEFAULT_BASE)).replace(/\/+$/, '');
+  return base === 'https://pb365.nl' ? PB365_DEFAULT_BASE : base;
+}
 function itemId(id) { return 'pb365://video/' + videoId(id); }
 function videoId(input) { const match = stringValue(input).match(/(?:pb365:\/\/video\/|video-)?(\d{4,})(?:\.htm)?/i); return match ? match[1] : ''; }
 function positiveInt(value, fallback) { const number = Math.floor(Number(value)); return Number.isFinite(number) && number > 0 ? number : fallback; }
