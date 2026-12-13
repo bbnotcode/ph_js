@@ -6,9 +6,9 @@ const H1_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKi
 
 const WidgetMetadata = {
   id: 'hanime1-mini-library',
-  name: 'Hanime1',
-  title: 'Hanime1',
-  version: '1.1.0',
+  name: 'Hanime1-Alan',
+  title: 'Hanime1-Alan',
+  version: '1.1.1',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: H1_BASE,
@@ -66,7 +66,7 @@ async function getHome(ctx) {
   } catch (_) {}
   const browseItems = await loadCategoryCards(ctx, immediate);
   return {
-    pageType: 'home', id: 'hanime1-home', title: 'Hanime1',
+    pageType: 'home', id: 'hanime1-home', title: 'Hanime1-Alan',
     heroAspectRatio: '16:9', hero: immediate.slice(0, 6),
     sections: [{
       id: 'browse', title: '分类浏览', style: 'discover.annualPosterStack',

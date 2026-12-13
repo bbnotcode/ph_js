@@ -6,9 +6,9 @@ const AV591_LOGO = AV591_DEFAULT_BASE + '/favicon.ico';
 
 const WidgetMetadata = {
   id: '591av-mini-library',
-  name: '591AV',
-  title: '591AV',
-  version: '1.3.2',
+  name: '591AV-Alan',
+  title: '591AV-Alan',
+  version: '1.3.3',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: AV591_DEFAULT_BASE,

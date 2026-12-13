@@ -9,9 +9,9 @@ const JAVGG_PAYLOAD_PREFIX = 'javgg://';
 
 const WidgetMetadata = {
   id: 'javgg-mini-library',
-  name: 'JAVGG',
-  title: 'JAVGG',
-  version: '1.0.10',
+  name: 'JAVGG-Alan',
+  title: 'JAVGG-Alan',
+  version: '1.0.11',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: JAVGG_DEFAULT_BASE,
@@ -86,7 +86,7 @@ async function getHome(rawCtx) {
   return {
     pageType: 'home',
     id: 'javgg-home',
-    title: 'JAVGG',
+    title: 'JAVGG-Alan',
     heroAspectRatio: '2:3',
     hero: immediate.filter(isMediaItem).slice(0, 5),
     sections: [browse, first].concat(JAVGG_SECTIONS.slice(1).map(sectionShell))

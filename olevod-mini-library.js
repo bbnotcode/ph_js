@@ -61,9 +61,9 @@ const CATEGORY_BOOTSTRAP = {
 
 const WidgetMetadata = {
   id: 'baiplay_olevod_media_library',
-  name: '欧乐影院',
-  title: '欧乐影院',
-  version: '1.0.7',
+  name: '欧乐影院-Alan',
+  title: '欧乐影院-Alan',
+  version: '1.0.8',
   author: 'Alan huang',
   site: BASE,
   logo: IMAGE + '/uploads/file/2ba1599ea6adbd319aeb2d9d77577ce2_20221229161103.png'
@@ -209,7 +209,7 @@ async function homeList(categoryId) {
 function getHome() {
   const first = HOME_BOOTSTRAP.map(item => mediaItem(item, 'movie'));
   return {
-    pageType: 'home', id: 'olevod-home', title: '欧乐影院',
+    pageType: 'home', id: 'olevod-home', title: '欧乐影院-Alan',
     heroAspectRatio: '16:9', hero: first.slice(0, 6).map(item => ({ ...item, aspectRatio: '16:9' })),
     sections: [{
       id: 'olevod-bootstrap', title: '首页精选', style: 'discover.standard', contentType: 'movie',

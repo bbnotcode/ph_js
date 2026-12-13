@@ -7,10 +7,10 @@ const TAOLUSM_UA =
 
 const WidgetMetadata = {
   id: 'taolusm-mini-library',
-  name: '套路SM',
-  title: '套路SM',
-  version: '1.0.0',
-  author: 'EL',
+  name: '套路SM-Alan',
+  title: '套路SM-Alan',
+  version: '1.0.3',
+  author: 'Alan huang',
   logo: TAOLUSM_LOGO,
   icon: TAOLUSM_LOGO,
   site: TAOLUSM_DEFAULT_BASE,
@@ -71,6 +71,7 @@ function getManifest() {
 }
 
 async function getHome(ctx) {
+  ctx = normalizeRuntimeContext(ctx);
   let latestItems = [];
   try {
     const html = await fetchText(ctx, categoryURL(ctx, '/'));
@@ -82,7 +83,7 @@ async function getHome(ctx) {
   return {
     pageType: 'home',
     id: 'taolusm-home',
-    title: '套路SM',
+    title: '套路SM-Alan',
     heroAspectRatio: '16:9',
     hero: latestItems.slice(0, 8).map(toWideItem),
     sections: [
@@ -110,6 +111,7 @@ async function getHome(ctx) {
 }
 
 async function getHomeSection(ctx) {
+  ctx = normalizeRuntimeContext(ctx);
   const sectionId = stringValue(ctx && (ctx.sectionId || ctx.id));
   const section = findSection(sectionId) || TAOLUSM_SECTIONS[0];
   try {
@@ -128,9 +130,14 @@ async function getHomeSection(ctx) {
 }
 
 async function getCategory(ctx) {
+  ctx = normalizeRuntimeContext(ctx);
   const page = positiveInt(contextValue(ctx, 'page'), 1);
   const pageId = normalizePageId(ctx && (ctx.pageId || ctx.id || ctx.category || ctx.genreId));
   const section = findSection(pageId) || TAOLUSM_SECTIONS[0];
+  // The homepage and free catalogue do not expose numbered pages. Both ignore ?page=.
+  if (page > 1 && (section.id === 'latest' || section.id === 'free')) {
+    return { pageType: 'category', id: section.id, title: section.title, items: [], page: page, hasMore: false };
+  }
   const url = pagedURL(categoryURL(ctx, section.path), page);
   const html = await fetchText(ctx, url);
   const items = parseListHtml(ctx, html);
@@ -143,21 +150,26 @@ async function getCategory(ctx) {
     itemAspectRatio: '16:9',
     items: items,
     page: page,
-    hasMore: hasNextPage(html, page)
+    hasMore: section.id !== 'latest' && section.id !== 'free' && hasNextPage(html, page)
   };
 }
 
+function detailTitle(html, id) {
+  return cleanTitle(firstNonEmpty(
+    metaContent(html, 'property', 'og:title'),
+    pageTitle(html),
+    id
+  ));
+}
+
 async function getDetail(ctx) {
+  ctx = normalizeRuntimeContext(ctx);
   const id = itemIdFromContext(ctx);
   if (!id) throw new Error('套路SM 详情参数无效');
 
   const detailURL = baseURL(ctx) + '/v/' + encodeURIComponent(id);
   const html = await fetchText(ctx, detailURL);
-  const title = cleanTitle(firstNonEmpty(
-    metaContent(html, 'property', 'og:title'),
-    pageTitle(html),
-    id
-  ));
+  const title = detailTitle(html, id);
   const poster = absoluteURL(ctx, firstNonEmpty(
     metaContent(html, 'property', 'og:image'),
     metaContent(html, 'name', 'twitter:image'),
@@ -172,6 +184,7 @@ async function getDetail(ctx) {
     .filter(function (item) { return item.id !== id; })
     .slice(0, 18);
   const headers = mediaHeaders(ctx);
+  const source = parsePlaybackSource(html, id);
 
   return {
     id: id,
@@ -183,8 +196,8 @@ async function getDetail(ctx) {
     posterHeaders: headers,
     backdropHeaders: headers,
     detailImageAspectRatio: '16:9',
-    overview: overview,
-    resourceGroups: resourceGroupsFor(ctx, id, title),
+    overview: [source.preview ? '公开预览。完整影片需要站点登录及观看权限。' : '', overview].filter(Boolean).join('\n'),
+    resourceGroups: resourceGroupsFor(ctx, id, title, source),
     recommendations: recommendations.length ? [
       {
         id: 'related',
@@ -196,27 +209,57 @@ async function getDetail(ctx) {
   };
 }
 
-function getResourceVersions(ctx) {
+async function getResourceVersions(ctx) {
+  ctx = normalizeRuntimeContext(ctx);
   const id = itemIdFromContext(ctx);
   if (!id) return [];
-  return resourceGroupsFor(ctx, id, stringValue(ctx && ctx.title) || '在线播放');
+  const html = await fetchText(ctx, baseURL(ctx) + '/v/' + encodeURIComponent(id));
+  const source = parsePlaybackSource(html, id);
+  if (!source.url) throw new Error('套路SM 当前页面未提供可播放的影片，可能需要登录及观看权限');
+  return resourceGroupsFor(ctx, id, detailTitle(html, id), source);
 }
 
-function resolvePlayback(ctx) {
+async function resolvePlayback(ctx) {
+  ctx = normalizeRuntimeContext(ctx);
   const id = itemIdFromContext(ctx);
-  const url = stringValue(ctx && ctx.url) || (id ? downloadURL(ctx, id) : '');
-  if (!url) throw new Error('套路SM 播放参数无效');
+  if (!id) throw new Error('套路SM 播放参数无效');
+  const html = await fetchText(ctx, baseURL(ctx) + '/v/' + encodeURIComponent(id));
+  const source = parsePlaybackSource(html, id);
+  if (!source.url) throw new Error('套路SM 当前页面未提供媒体地址。完整影片需站点登录及观看权限');
+  if (source.preview && [ctx.versionId, ctx.itemId, ctx.id, ctx.url, ctx.link].some(function (value) {
+    return /^(?:download|source)-\d+$|\/download\/\d+/.test(stringValue(value));
+  })) {
+    throw new Error('当前页面仅提供预览，请重新打开详情并选择“公开预览”。完整影片需要站点登录及观看权限。');
+  }
+  const hls = /\.m3u8(?:$|[?#])/i.test(source.url);
+  if (hls) {
+    const body = await fetchText(ctx, source.url);
+    if (!/^\s*#EXTM3U/i.test(body) || !/^#EXT(?:INF|-X-STREAM-INF):/mi.test(body)) throw new Error('套路SM 当前播放线路没有返回有效 HLS');
+  }
+  return { url: source.url, container: hls ? 'm3u8' : 'mp4', headers: mediaHeaders(ctx), startPositionSeconds: 0, isLive: false, streamKind: hls ? 'hls' : 'file' };
+}
 
-  return {
-    url: url,
-    container: 'mp4',
-    headers: mediaHeaders(ctx),
-    isLive: false,
-    streamKind: 'file'
-  };
+function parsePlaybackSource(html, id) {
+  const scripts = String(html || '').match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) || [];
+  for (const script of scripts) {
+    const owner = firstMatch(script, /\b(?:const|let|var)\s+video_id\s*=\s*['"]?(\d+)\b/);
+    if (owner !== String(id)) continue;
+    // Read only a literal belonging to this player. The site serializes HLS URLs as JSON.
+    const literal = firstMatch(script, /\b(?:const|let|var)\s+source\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*;/);
+    if (!literal) continue;
+    let url;
+    try {
+      url = literal[0] === '"' ? JSON.parse(literal) : literal.slice(1, -1).replace(/\\\//g, '/');
+    } catch (_) { continue; }
+    url = decodeEntities(url);
+    if (!/^https?:\/\/[^\s?#]+\.(?:mp4|m3u8)(?:[?#][^\s]*)?$/i.test(url) || /\/snapshots\//i.test(url)) continue;
+    return { url: url, preview: /\/preview_mp4\//i.test(url) || /正在播放预览/.test(html) };
+  }
+  return { url: '', preview: false };
 }
 
 async function search(ctx) {
+  ctx = normalizeRuntimeContext(ctx);
   const query = cleanText(contextValue(ctx, 'query') || contextValue(ctx, 'keyword') || contextValue(ctx, 'text'));
   const page = positiveInt(contextValue(ctx, 'page'), 1);
   if (!query) {
@@ -294,25 +337,15 @@ function parseListHtml(ctx, html) {
   return items;
 }
 
-function resourceGroupsFor(ctx, id, title) {
-  return [
-    {
-      id: 'download',
-      title: '在线播放',
-      versions: [
-        {
-          id: 'download-' + id,
-          name: '默认线路',
-          title: title || '默认线路',
-          subtitle: '站点下载直链',
-          url: downloadURL(ctx, id),
-          container: 'mp4',
-          default: true,
-          headers: mediaHeaders(ctx)
-        }
-      ]
-    }
-  ];
+function resourceGroupsFor(ctx, id, title, source) {
+  if (!source || !source.url) return [];
+  const versionId = (source.preview ? 'preview-' : 'source-') + id;
+  return [{ id: source.preview ? 'preview' : 'online', title: source.preview ? '公开预览' : '网页播放线路', versions: [{
+    id: versionId, name: source.preview ? '公开预览（非完整影片）' : '当前网页线路', title: title,
+    subtitle: source.preview ? '完整影片需要站点登录及观看权限' : '播放时重新读取网页地址',
+    container: /\.m3u8(?:$|[?#])/i.test(source.url) ? 'm3u8' : 'mp4', default: true,
+    action: { type: 'play', itemId: id, versionId: versionId, title: title }
+  }] }];
 }
 
 function categoryCard(ctx, section) {
@@ -374,12 +407,42 @@ function toWideItem(item) {
 }
 
 async function fetchText(ctx, url) {
-  const response = await Widget.http.get(url, {
-    headers: mediaHeaders(ctx)
-  });
-  const data = response && (response.data || response.body || response.text);
-  if (!data) throw new Error('请求失败: ' + url);
-  return String(data);
+  const request = async function () {
+    const options = { headers: mediaHeaders(ctx), timeout: 8, timeoutSeconds: 8, browserFallback: false };
+    let response;
+    if (typeof Widget !== 'undefined' && Widget.http && typeof Widget.http.get === 'function') response = await Widget.http.get(url, options);
+    else if (typeof Widget !== 'undefined' && Widget.http && typeof Widget.http.request === 'function') response = await Widget.http.request(Object.assign({ url: url, method: 'GET' }, options));
+    else if (typeof $http !== 'undefined' && typeof $http.get === 'function') response = await $http.get(url, options);
+    else throw new Error('当前环境没有 HTTP 客户端');
+    const status = Number(response && (response.statusCode || response.status) || 200);
+    if (status >= 400) throw new Error('套路SM HTTP ' + status);
+    const final = response && (response.finalURL || response.urlEffective || response.responseURL || response.url);
+    if (/\/login(?:[/?#]|$)/i.test(String(final || ''))) throw new Error('套路SM 此入口需要站点登录及观看权限');
+    let text = '';
+    if (typeof response === 'string') text = response;
+    else if (response && typeof response.text === 'function') text = await response.text();
+    else if (response) {
+      for (const value of [response.data, response.body, response.html, response.text]) {
+        if (value && typeof value === 'string') { text = value; break; }
+        if (value && typeof value.html === 'string') { text = value.html; break; }
+      }
+    }
+    if (!text) throw new Error('套路SM 返回空内容');
+    if (/Just a moment|Checking (?:your )?browser|cf-chl-/i.test(text)) throw new Error('套路SM 返回验证页');
+    return String(text);
+  };
+  if (typeof setTimeout !== 'function' || typeof clearTimeout !== 'function') return request();
+  let timer;
+  try {
+    const started = Date.now();
+    const timeout = new Promise(function (_, reject) {
+      timer = setTimeout(function () {
+        // Some host timer bridges call back immediately. Keep the native HTTP timeout in that case.
+        if (Date.now() - started >= 7995) reject(new Error('套路SM HTTP 等待超时（8 秒）'));
+      }, 8000);
+    });
+    return await Promise.race([request(), timeout]);
+  } finally { clearTimeout(timer); }
 }
 
 function mediaHeaders(ctx) {
@@ -398,10 +461,6 @@ function categoryURL(ctx, path) {
   if (/^https?:\/\//i.test(path || '')) return path;
   const normalized = path && path.charAt(0) === '/' ? path : '/' + (path || '');
   return baseURL(ctx) + normalized;
-}
-
-function downloadURL(ctx, id) {
-  return baseURL(ctx) + '/download/' + encodeURIComponent(id);
 }
 
 function pagedURL(url, page) {
@@ -424,7 +483,13 @@ function normalizePageId(id) {
 }
 
 function itemIdFromContext(ctx) {
-  return stringValue(ctx && (ctx.itemId || ctx.id || ctx.link || ctx.vid || ctx.videoId)).replace(/\D+/g, '');
+  for (const value of [ctx.itemId, ctx.id, ctx.link, ctx.vid, ctx.videoId, ctx.versionId, ctx.url]) {
+    const text = stringValue(value);
+    if (/^\d+$/.test(text)) return text;
+    const match = text.match(/^(?:download|preview|source)-(\d+)$/) || text.match(/\/(?:v|download)\/(\d+)(?:[/?#]|$)/);
+    if (match) return match[1];
+  }
+  return '';
 }
 
 function hasNextPage(html, page) {
@@ -523,4 +588,17 @@ function stringValue(value) {
 
 function escapeRegExp(text) {
   return stringValue(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function normalizeRuntimeContext(input) {
+  let ctx = input;
+  if (typeof ctx === 'string') { try { ctx = JSON.parse(ctx); } catch (_) { ctx = {}; } }
+  if (!ctx || typeof ctx !== 'object' || Array.isArray(ctx)) return {};
+  const nested = {};
+  ['action', 'params', 'config', 'settings', 'parameters', 'pagination', 'pageInfo'].forEach(function (key) {
+    let bag = ctx[key];
+    if (typeof bag === 'string') { try { bag = JSON.parse(bag); } catch (_) { bag = null; } }
+    if (bag && typeof bag === 'object' && !Array.isArray(bag)) Object.keys(bag).forEach(function (name) { if (nested[name] === undefined) nested[name] = bag[name]; });
+  });
+  return Object.assign(nested, ctx);
 }

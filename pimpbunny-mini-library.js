@@ -5,7 +5,7 @@ const PB_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.3
 const PB_LOGO = PB_BASE + '/static/v2/images/favicon/favicon-192x192.png';
 
 const WidgetMetadata = {
-  id: 'pimpbunny-mini-library', name: 'PimpBunny', title: 'PimpBunny', version: '1.0.0',
+  id: 'pimpbunny-mini-library', name: 'PimpBunny-Alan', title: 'PimpBunny-Alan', version: '1.0.1',
   author: 'Alan huang', logo: PB_LOGO, icon: PB_LOGO, site: PB_BASE,
   description: 'PimpBunny 自定义媒体库，支持视频列表、分类、搜索、详情、多清晰度和原生 MP4 播放。'
 };
@@ -34,7 +34,7 @@ async function getHome(ctx) {
   let latest = [];
   try { latest = (await loadItems(home, PB_SECTIONS[0], 1)).slice(0, 18); } catch (_) { latest = []; }
   return {
-    pageType: 'home', id: 'pimpbunny-home', title: 'PimpBunny', heroAspectRatio: '16:9', hero: latest.slice(0, 6),
+    pageType: 'home', id: 'pimpbunny-home', title: 'PimpBunny-Alan', heroAspectRatio: '16:9', hero: latest.slice(0, 6),
     sections: PB_SECTIONS.map(function (section, index) {
       const items = index === 0 ? latest.map(function (item, i) { return section.id === 'viewed' ? withRank(item, i) : item; }) : [];
       return { id: section.id, title: section.title, style: section.style, lazy: index !== 0, items: items,

@@ -10,9 +10,9 @@ const MISSAV_UA =
 
 const WidgetMetadata = {
   id: 'missav-mini-library',
-  name: 'MissAV',
-  title: 'MissAV',
-  version: '1.5.9',
+  name: 'MissAV-Alan',
+  title: 'MissAV-Alan',
+  version: '1.5.12',
   author: 'Alan huang',
   logo: MISSAV_LOGO,
   icon: MISSAV_LOGO,
@@ -224,7 +224,7 @@ async function getHome(ctx) {
   return {
     pageType: 'home',
     id: 'missav-home',
-    title: 'MissAV',
+    title: 'MissAV-Alan',
     heroAspectRatio: '16:9',
     hero: hero,
     sections: sections

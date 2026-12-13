@@ -17,9 +17,9 @@ const SB_SECTIONS = [
 
 const WidgetMetadata = {
   id: 'spankbang-dreamby',
-  name: 'SpankBang',
-  title: 'SpankBang',
-  version: '1.0.0',
+  name: 'SpankBang-Alan',
+  title: 'SpankBang-Alan',
+  version: '1.0.1',
   author: 'Alan huang',
   logo: SB_LOGO,
   icon: SB_LOGO,

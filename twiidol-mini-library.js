@@ -168,10 +168,10 @@ function userItem(user, previews) {
 function getManifest() {
   return {
     id: "twiidol-twitter-video",
-    name: "TwiIdol",
-    title: "TwiIdol Twitter 视频",
-    version: "1.0.3",
-    author: "Codex",
+    name: "TwiIdol-Alan",
+    title: "TwiIdol Twitter 视频-Alan",
+    version: "1.0.4",
+    author: "Alan huang",
     site: `${SITE}${LOCALE}`,
     logo: LOGO,
     icon: LOGO,

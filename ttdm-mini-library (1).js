@@ -1,7 +1,7 @@
 // @name 天天动漫
 // @version 1.0.1
 // 动漫目录适配（含中国/日本/欧美/其他/动画电影/里番）。无需 Node、DOMParser 或浏览器执行。
-var WidgetMetadata = { id: 'ttdm-mini-library', title: '天天动漫', name: '天天动漫', version: '1.0.1', author: 'Alan huang', description: '动漫分类、搜索、选集和多线路播放（含里番）' };
+var WidgetMetadata = { id: 'ttdm-mini-library', title: '天天动漫-Alan', name: '天天动漫-Alan', version: '1.0.2', author: 'Alan huang', description: '动漫分类、搜索、选集和多线路播放（含里番）' };
 (function () {
 'use strict';
 var BASE = 'https://www.ttdm11.me';
@@ -76,7 +76,7 @@ async function getHome(value) {
   var c=context(value), first=await getHomeSection(Object.assign({},c,{sectionId:'1'}));
   var sections=[first];
   Object.keys(CATS).filter(function(id){return id!=='1';}).forEach(function(id){sections.push({id:id,title:CATS[id],style:'discover.posterCompact',lazy:true,items:[],moreAction:{type:'category',pageId:id,title:CATS[id]}});});
-  return {pageType:'home',id:'ttdm-home',title:'天天动漫',sections:sections};
+  return {pageType:'home',id:'ttdm-home',title:'天天动漫-Alan',sections:sections};
 }
 async function search(value) {
   var c=context(value), query=String(c.query || c.keyword || c.text || '').trim(), page=pageNumber(c);

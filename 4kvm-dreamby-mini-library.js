@@ -169,14 +169,14 @@ function kvmHomeGroupItems(html, id) {
 }
 
 function getManifest() {
-  return { id: '4kvm-dreamby', name: '4K影视', title: '4K影视', version: '1.10.1', author: 'Alan huang', logo: KVM_LOGO,
+  return { id: '4kvm-dreamby', name: '4K影视-Alan', title: '4K影视-Alan', version: '1.10.2', author: 'Alan huang', logo: KVM_LOGO,
     capabilities: { search: true, aggregation: true, playbackHistory: true }, aggregation: { search: true, playbackHistory: true } };
 }
 const WidgetMetadata = getManifest();
 async function getHome() {
   const html = await kvmHTTP(KVM_BASE + '/');
   const groups = {}; KVM_HOME_ORDER.forEach(id => { groups[id] = kvmHomeGroupItems(html, id); }); const hero = groups['today-hot'].slice(0, 8);
-  return { pageType: 'home', id: '4kvm-home', title: '4K影视', heroAspectRatio: '16:9', hero,
+  return { pageType: 'home', id: '4kvm-home', title: '4K影视-Alan', heroAspectRatio: '16:9', hero,
     sections: KVM_HOME_ORDER.map(id => { const meta = KVM_HOME_GROUPS[id]; return { id, title: meta.title, style: meta.style, lazy: false, items: groups[id], moreAction: { type: 'category', pageId: id, title: meta.title, itemAspectRatio: '2:3' } }; }).filter(section => section.items.length) };
 }
 async function getHomeSection(input) {

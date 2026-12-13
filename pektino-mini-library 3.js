@@ -6,10 +6,10 @@ const PEKTINO_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
 
 const WidgetMetadata = {
   id: 'pektino-twitter-video',
-  name: 'Twitter 视频排行榜',
-  title: 'Twitter 视频排行榜',
-  version: '1.0.2',
-  author: 'Codex',
+  name: 'Twitter 视频排行榜-Alan',
+  title: 'Twitter 视频排行榜-Alan',
+  version: '1.0.3',
+  author: 'Alan huang',
   site: PEKTINO_BASE + PEKTINO_LOCALE,
   description: 'Pektino X(Twitter) 视频排行榜 DreamBy 自定义媒体库。'
 };

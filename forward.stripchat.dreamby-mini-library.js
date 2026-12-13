@@ -114,9 +114,9 @@ const HOME_SECTION_DEFS = [
 
 const WidgetMetadata = {
   id: "forward.stripchat",
-  name: "Stripchat 直播",
-  title: "Stripchat 直播",
-  version: "5.3.0",
+  name: "Stripchat 直播-Alan",
+  title: "Stripchat 直播-Alan",
+  version: "5.3.1",
   author: "Alan huang",
   site: SITE_URL,
   logo: FALLBACK_IMAGE,

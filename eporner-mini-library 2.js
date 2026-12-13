@@ -1,7 +1,7 @@
 /**
  * EPORNER - Dreamby / baiPlay 自定义媒体库
  * Source: https://www.eporner.com/
- * Version: 1.0.9
+ * Version: 1.0.10
  */
 
 const EP_SITE = "https://www.eporner.com";
@@ -191,10 +191,10 @@ function withinDays(added, days) {
 function getManifest() {
   return {
     id: "eporner-mini-library",
-    name: "EPORNER",
-    title: "EPORNER",
-    version: "1.0.9",
-    author: "Codex",
+    name: "EPORNER-Alan",
+    title: "EPORNER-Alan",
+    version: "1.0.10",
+    author: "Alan huang",
     logo: EP_LOGO,
     icon: EP_LOGO,
     site: EP_SITE,
@@ -209,7 +209,7 @@ function getHome() {
   return {
     pageType: "home",
     id: "eporner-home",
-    title: "EPORNER",
+    title: "EPORNER-Alan",
     heroAspectRatio: "16:9",
     hero: bootstrap,
     sections: [{

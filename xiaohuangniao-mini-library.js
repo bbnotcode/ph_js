@@ -1,7 +1,7 @@
 /**
  * 小黄鸟 - Dreamby / baiPlay 自定义媒体库
  * Source: https://xiaohuangniao.me/
- * Version: 1.1.0
+ * Version: 1.1.1
  */
 
 const XHN_SITE = "https://xiaohuangniao.me";
@@ -228,7 +228,7 @@ function versionGroups(tweet, selectedEpisode) {
 
 function getManifest() {
   return {
-    id: "xiaohuangniao-mini-library", name: "小黄鸟", title: "小黄鸟", version: "1.1.0", author: "Alan huang",
+    id: "xiaohuangniao-mini-library", name: "小黄鸟-Alan", title: "小黄鸟-Alan", version: "1.1.1", author: "Alan huang",
     logo: XHN_LOGO, icon: XHN_LOGO, site: XHN_SITE,
     description: "小黄鸟公开内容的原生媒体库适配器，支持列表、分类、搜索、详情、多段视频与真实 MP4 画质。仅供年满 18 岁的用户使用。",
     capabilities: { home: true, category: true, detail: true, search: true, resourceVersions: true, playback: true, resourceMatching: false },
@@ -240,7 +240,7 @@ function getManifest() {
 async function getHome() {
   const latest = await loadTweets("latest", 1, 16);
   return {
-    pageType: "home", id: "xiaohuangniao-home", title: "小黄鸟", heroAspectRatio: "16:9", hero: latest.items.slice(0, 6),
+    pageType: "home", id: "xiaohuangniao-home", title: "小黄鸟-Alan", heroAspectRatio: "16:9", hero: latest.items.slice(0, 6),
     sections: [{ id: "latest", title: "最新视频", style: "discover.standard", lazy: false, items: latest.items,
       moreAction: { type: "category", pageId: "latest", title: "最新视频", itemAspectRatio: "16:9" } }].concat(XHN_SECTIONS.filter(s => s.id !== "latest").map(s => ({
         id: s.id, title: s.title, style: s.style, lazy: true, items: [],

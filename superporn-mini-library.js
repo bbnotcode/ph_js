@@ -17,9 +17,9 @@ const SP_CATEGORIES = [
 
 const WidgetMetadata = {
   id: 'superporn-mini-library',
-  name: 'SuperPorn',
-  title: 'SuperPorn',
-  version: '1.0.4',
+  name: 'SuperPorn-Alan',
+  title: 'SuperPorn-Alan',
+  version: '1.0.5',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: SP_DEFAULT_BASE,

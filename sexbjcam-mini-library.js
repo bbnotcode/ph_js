@@ -7,9 +7,9 @@ const SEXBJCAM_UA =
 
 const WidgetMetadata = {
   id: 'sexbjcam-mini-library',
-  name: 'SexBJCam',
-  title: 'SexBJCam',
-  version: '1.1.7',
+  name: 'SexBJCam-Alan',
+  title: 'SexBJCam-Alan',
+  version: '1.1.10',
   author: 'Alan huang',
   logo: SEXBJCAM_LOGO,
   icon: SEXBJCAM_LOGO,

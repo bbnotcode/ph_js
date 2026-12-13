@@ -189,9 +189,9 @@ function asmrPaged(path, page) {
 function getManifest() {
   return {
     id: 'asmrlib',
-    name: 'ASMRLIB',
-    title: 'ASMRLIB',
-    version: '1.2.0',
+    name: 'ASMRLIB-Alan',
+    title: 'ASMRLIB-Alan',
+    version: '1.2.3',
     author: 'Alan huang',
     logo: ASMRLIB_LOGO,
     icon: ASMRLIB_LOGO,
@@ -219,7 +219,7 @@ async function getHome() {
   return {
     pageType: 'home',
     id: 'asmrlib-home',
-    title: 'ASMRLIB',
+    title: 'ASMRLIB-Alan',
     heroAspectRatio: '16:9',
     hero: latest.slice(0, 6),
     sections: [

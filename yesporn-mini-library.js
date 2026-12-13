@@ -7,7 +7,7 @@ const YP_LIST_BLOCK = 'list_videos_most_recent_videos';
 const YP_PAGE_SIZE = 20;
 
 const WidgetMetadata = {
-  id: 'yesporn-mini-library', name: 'YesPorn', title: 'YesPorn', version: '1.0.2',
+  id: 'yesporn-mini-library', name: 'YesPorn-Alan', title: 'YesPorn-Alan', version: '1.0.3',
   author: 'Alan huang', logo: YP_LOGO, icon: YP_LOGO, site: YP_BASE,
   description: 'YesPorn 自定义媒体库，支持最新、排行、频道、分类、搜索、详情、多清晰度和原生 MP4 播放。'
 };
@@ -39,7 +39,7 @@ async function getHome(ctx) {
   let latest = [];
   try { latest = (await loadItems(input, YP_SECTIONS[0], 1)).slice(0, 20); } catch (_) { latest = []; }
   return {
-    pageType: 'home', id: 'yesporn-home', title: 'YesPorn', heroAspectRatio: '16:9', hero: latest.slice(0, 6),
+    pageType: 'home', id: 'yesporn-home', title: 'YesPorn-Alan', heroAspectRatio: '16:9', hero: latest.slice(0, 6),
     sections: YP_SECTIONS.map(function (section, index) {
       const items = index === 0 ? latest : [];
       return { id: section.id, title: section.title, style: section.style, lazy: index !== 0, items: items,

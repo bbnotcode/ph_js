@@ -238,7 +238,7 @@ test('XVideos attaches the configured session token without printing it', async 
 });
 
 // These entrypoints restore the online snapshot before the 2026-10-03 task.
-// Later recovery behavior is intentionally absent from the restored scripts.
+// Preserve the original hashes. Reverse only the explicitly allowed metadata edits before comparing.
 const restoration = JSON.parse(fs.readFileSync(path.join(root, 'tools/library-restoration.json'), 'utf8'));
 assert.equal(restoration.cutoff, '2026-10-03T00:00:00+08:00');
 assert.match(restoration.baselineCommit, /^[0-9a-f]{40}$/);
@@ -247,23 +247,40 @@ const restoredIds = {
   'sexbjcam-mini-library.js': 'sexbjcam-mini-library',
   'asmrlib-mini-library.js': 'asmrlib',
   'madou8-mini-library 5.js': 'madou8-mini-library',
-  'taolusm-mini-library.js': 'taolusm-mini-library',
   'kbjfan-mini-library.js': 'kbjfan-mini-library',
   'missav-mini-library-CloudFlare.js': 'missav-mini-library',
   'missav-mini-library-download-working.js': 'missav-mini-library',
   'missav-mini-library-download-working 6.js': 'missav-mini-library'
 };
 assert.deepEqual(Object.keys(restoration.files).sort(), Object.keys(restoredIds).sort());
+const metadataVersions = {
+  'sexbjcam-mini-library.js': '1.1.10',
+  'asmrlib-mini-library.js': '1.2.3',
+  'madou8-mini-library 5.js': '1.1.3',
+  'kbjfan-mini-library.js': '1.0.3',
+  'missav-mini-library-download-working.js': '1.5.12',
+  'missav-mini-library-download-working 6.js': '1.5.12'
+};
 for (const [file, original] of Object.entries(restoration.files)) {
-  test(`${file}: bytes match the pre-task online snapshot`, () => {
-    const bytes = fs.readFileSync(path.join(root, file));
-    assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), original.sha256);
+  const version = metadataVersions[file] || original.version;
+  test(file + ': restored code matches the original snapshot except for release metadata', () => {
+    let source = fs.readFileSync(path.join(root, file), 'utf8');
+    if (metadataVersions[file]) {
+      const name = load(file).getManifest().name;
+      assert.ok(name.endsWith('-Alan'));
+      for (const field of ['name', 'title']) {
+        source = source.replaceAll(field + ": '" + name + "'", field + ": '" + name.slice(0, -5) + "'");
+      }
+      source = source.replace("version: '" + version + "'", "version: '" + original.version + "'");
+      if (file === 'kbjfan-mini-library.js') source = source.replace("author: 'Alan huang'", "author: 'EL'");
+    }
+    assert.equal(crypto.createHash('sha256').update(source).digest('hex'), original.sha256);
   });
-  test(`${file}: restored manifest and public entrypoints retain the pre-task snapshot contract`, () => {
+  test(file + ': restored public entrypoints retain the pre-task contract', () => {
     const c = load(file);
     const manifest = c.getManifest();
     assert.equal(manifest.id, restoredIds[file]);
-    assert.equal(manifest.version, original.version);
+    assert.equal(manifest.version, version);
     assert.ok(manifest.name && manifest.title);
     assert.equal(manifest.aggregation.search, true);
     for (const entry of ['getHome', 'getHomeSection', 'getCategory', 'getDetail', 'getResourceVersions', 'resolvePlayback', 'search']) {
@@ -307,14 +324,73 @@ test('KBJ pre-task snapshot object search retains the configured domain and page
   assert.deepEqual(requests, ['https://kbj.test/?s=A%26B%20%23tag&paged=2']);
   assert.equal(result.pageType, 'search'); assert.equal(result.page, 2);
 });
-test('Taolu pre-task snapshot retains its download version and original playback gateway', () => {
+function taoluPage(id, source) {
+  return '<script>const video_id = "99"; const source = "https://cdn.test/other.mp4";</script>' +
+    '<video data-src="https://cdn.test/snapshots/42.mp4"></video>' +
+    '<script>const video_id = "' + id + '"; const source = ' + JSON.stringify(source).replaceAll('/', '\\/') + ';</script>';
+}
+test('Taolu matches the current player, decodes JSON HLS URLs and refreshes at each play', async () => {
   const c = load('taolusm-mini-library.js');
-  const groups = c.getResourceVersions({ itemId: '121576' });
-  assert.equal(groups[0].versions[0].id, 'download-121576');
-  assert.equal(groups[0].versions[0].url, 'https://taolusm.com/download/121576');
-  const playback = c.resolvePlayback({ itemId: '121576' });
-  assert.equal(playback.url, groups[0].versions[0].url);
-  assert.equal(playback.container, 'mp4');
+  const m = c.getManifest();
+  assert.equal(m.name, '套路SM-Alan');
+  assert.equal(m.version, restoration.supersededFiles['taolusm-mini-library.js'].replacementVersion);
+  let requests = 0;
+  c.Widget.http.get = async url => {
+    assert.ok(!url.includes('/download/'));
+    if (url.includes('.m3u8')) return { data: media };
+    assert.equal(url, 'https://taolusm.com/v/42');
+    return { text: async () => taoluPage('42', 'https://cdn.test/media.m3u8?round=' + (++requests)) };
+  };
+  const detail = await c.getDetail('{"itemId":"42"}');
+  const groups = await c.getResourceVersions({ versionId: 'download-42' });
+  assert.deepEqual(plain(groups), plain(detail.resourceGroups));
+  const version = groups[0].versions[0];
+  assert.equal(version.id, 'source-42');
+  assert.equal(version.default, true);
+  assert.equal(version.url, undefined);
+  for (const ctx of [JSON.stringify(version.action), { action: version.action }, { url: 'https://taolusm.com/download/42' }]) {
+    const play = await c.resolvePlayback(ctx);
+    assert.equal(play.url, 'https://cdn.test/media.m3u8?round=' + requests);
+    assert.equal(play.streamKind, 'hls');
+    assert.equal(play.headers.Referer, 'https://taolusm.com/');
+  }
+  assert.equal(requests, 5);
+});
+test('Taolu identifies preview MP4 and never silently downgrades full versions', async () => {
+  const c = load('taolusm-mini-library.js');
+  c.Widget.http.get = async () => ({ data: taoluPage(42, 'https://cdn.test/preview_mp4/sample.mp4') });
+  const version = (await c.getResourceVersions({ itemId: '42' }))[0].versions[0];
+  assert.match(version.name, /预览/);
+  assert.equal((await c.resolvePlayback(version.action)).container, 'mp4');
+  for (const ctx of [{id: 'download-42'}, {versionId: 'source-42'}, {url: '/download/42'}]) {
+    await assert.rejects(c.resolvePlayback(ctx), /仅提供预览/);
+  }
+});
+test('Taolu rejects thumbnails, unrelated players, login redirects and invalid HLS', async () => {
+  const c = load('taolusm-mini-library.js');
+  for (const data of [taoluPage(99, 'https://cdn.test/video.mp4'), taoluPage(42, 'https://cdn.test/snapshots/42.mp4')]) {
+    c.Widget.http.get = async () => ({ data });
+    await assert.rejects(c.resolvePlayback({itemId: '42'}), /未提供媒体地址/);
+  }
+  c.Widget.http.get = async () => ({ finalURL: 'https://taolusm.com/login', data: 'sign in' });
+  await assert.rejects(c.resolvePlayback({itemId: '42'}), /登录/);
+  c.Widget.http.get = async url => ({ data: url.endsWith('.m3u8') ? '<html/>' : taoluPage(42, 'https://cdn.test/video.m3u8') });
+  await assert.rejects(c.resolvePlayback({itemId: '42'}), /有效 HLS/);
+});
+
+test('Taolu skips non-paginated repeats and accepts paginated sections with early host timers', async () => {
+  const c = load('taolusm-mini-library.js', { setTimeout(fn) { fn(); return 0; } });
+  const urls = [];
+  c.Widget.http.get = async url => { urls.push(url); return { data: '<a href="/v/42" title="test"></a><a href="?page=3">3</a>' }; };
+  for (const pageId of ['free', 'latest']) {
+    const result = await c.getCategory({ pageId, page: 2 });
+    assert.equal(result.items.length, 0);
+    assert.equal(result.hasMore, false);
+  }
+  const later = await c.getCategory(JSON.stringify({ pageId: 'zhibo', pagination: { page: 2 } }));
+  assert.deepEqual(urls, ['https://taolusm.com/zhibo?page=2']);
+  assert.equal(later.items[0].id, '42');
+  assert.equal(later.hasMore, true);
 });
 
 function javggListHTML(slugs, next, origin = 'https://javgg.net') {
@@ -662,7 +738,7 @@ test('JAVGG uses observed luluvdoo headers and does not invent headers for other
 test('JAVGG current release keeps imported identity, parameters and the historical restoration record', () => {
   const c = load('javgg-mini-library.js');
   assert.equal(c.getManifest().id, 'javgg-mini-library');
-  assert.equal(c.getManifest().version, '1.0.10');
+  assert.equal(c.getManifest().version, '1.0.11');
   assert.deepEqual(plain(c.getManifest().parameters.map(x => x.name)), ['baseUrl','manualQuality']);
   assert.equal(c.getManifest().parameters.find(x => x.name === 'manualQuality').defaultValue, false);
   assert.equal(restoration.supersededFiles['javgg-mini-library.js'].replacementVersion, '1.0.4');

@@ -9,9 +9,9 @@ const AV123_UA =
 
 const WidgetMetadata = {
   id: '123av-mini-library',
-  name: '123AV',
-  title: '123AV',
-  version: '1.1.1',
+  name: '123AV-Alan',
+  title: '123AV-Alan',
+  version: '1.1.2',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: AV123_DEFAULT_BASE,
@@ -109,7 +109,7 @@ async function getHome(ctx) {
   return {
     pageType: 'home',
     id: '123av-home',
-    title: '123AV',
+    title: '123AV-Alan',
     heroAspectRatio: '16:9',
     hero: [],
     sections: [browseSection].concat(sections)

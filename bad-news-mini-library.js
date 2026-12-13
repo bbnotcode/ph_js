@@ -240,8 +240,8 @@ function categoryPath(id, page) {
 
 function getManifest() {
   return {
-    id: "bad-news-media", name: "Bad News", title: "Bad News 视频",
-    version: "1.0.3", author: "Codex", site: SITE, logo: LOGO, icon: LOGO,
+    id: "bad-news-media", name: "Bad News-Alan", title: "Bad News 视频-Alan",
+    version: "1.0.4", author: "Alan huang", site: SITE, logo: LOGO, icon: LOGO,
     description: "bad.news 短视频、长视频与 H 动漫原生媒体库。",
     capabilities: { home: true, category: true, detail: true, search: true, resourceVersions: true, playback: true, resourceMatching: false },
     aggregation: { search: true, playbackHistory: true, resourceMatching: false }

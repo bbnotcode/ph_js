@@ -7,10 +7,10 @@ const KBJFAN_UA =
 
 const WidgetMetadata = {
   id: 'kbjfan-mini-library',
-  name: 'KBJFan',
-  title: 'KBJFan',
-  version: '1.0.0',
-  author: 'EL',
+  name: 'KBJFan-Alan',
+  title: 'KBJFan-Alan',
+  version: '1.0.3',
+  author: 'Alan huang',
   logo: KBJFAN_LOGO,
   icon: KBJFAN_LOGO,
   site: KBJFAN_DEFAULT_BASE,
@@ -69,7 +69,7 @@ async function getHome(ctx) {
   return {
     pageType: 'home',
     id: 'kbjfan-home',
-    title: 'KBJFan',
+    title: 'KBJFan-Alan',
     heroAspectRatio: '16:9',
     hero: hero,
     sections: KBJFAN_SECTIONS.map(function (section, index) {

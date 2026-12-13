@@ -6,9 +6,9 @@ const PB365_LOGO = PB365_DEFAULT_BASE + '/android-chrome-192x192.png';
 
 const WidgetMetadata = {
   id: 'pb365-mini-library',
-  name: '片吧365 Tv',
-  title: '片吧365 Tv',
-  version: '1.0.1',
+  name: '片吧365 Tv-Alan',
+  title: '片吧365 Tv-Alan',
+  version: '1.0.2',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: PB365_DEFAULT_BASE,

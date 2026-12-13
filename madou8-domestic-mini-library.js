@@ -6,9 +6,9 @@ const MADOU8_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleW
 
 const WidgetMetadata = {
   id: 'madou8-domestic-mini-library',
-  name: '麻豆视频·国产',
-  title: '麻豆视频·国产',
-  version: '1.2.2',
+  name: '麻豆视频·国产-Alan',
+  title: '麻豆视频·国产-Alan',
+  version: '1.2.3',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: MADOU8_DEFAULT_BASE,

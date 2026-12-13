@@ -16,7 +16,7 @@ const XXXFOLLOW_TAGS = [
 ];
 
 const WidgetMetadata = {
-  id: 'xxxfollow-mini-library', name: 'XXXFollow', title: 'XXXFollow', version: '1.0.1', author: 'Alan huang',
+  id: 'xxxfollow-mini-library', name: 'XXXFollow-Alan', title: 'XXXFollow-Alan', version: '1.0.2', author: 'Alan huang',
   logo: XXXFOLLOW_BASE + '/favicon.ico', icon: XXXFOLLOW_BASE + '/favicon.ico', site: XXXFOLLOW_BASE,
   description: 'XXXFollow 短视频聚合自定义媒体库。'
 };
@@ -39,7 +39,7 @@ async function getHome(ctx) {
   let items = [];
   try { items = await loadFeed(ctx, '', 1); } catch (_) {}
   return {
-    pageType: 'home', id: 'xxxfollow-home', title: 'XXXFollow', heroAspectRatio: '16:9', hero: items.slice(0, 8),
+    pageType: 'home', id: 'xxxfollow-home', title: 'XXXFollow-Alan', heroAspectRatio: '16:9', hero: items.slice(0, 8),
     sections: [
       { id: 'for-you', title: '推荐', style: 'discover.spotlight', moreAction: { type: 'category', pageId: 'for-you', title: '推荐', itemAspectRatio: '16:9' }, items: items.slice(0, 18) },
       { id: 'tags', title: '标签', style: 'discover.annualCategories', lazy: false, items: XXXFOLLOW_TAGS.slice(0, 16).map(function (tag) {

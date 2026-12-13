@@ -4,7 +4,7 @@
 const HSEX_BASE = 'https://hsex.icu';
 const HSEX_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1';
 const WidgetMetadata = {
-  id: 'hsex-mini-library', name: '好色TV', title: '好色TV', version: '1.0.1',
+  id: 'hsex-mini-library', name: '好色TV-Alan', title: '好色TV-Alan', version: '1.0.2',
   author: 'Alan huang', site: HSEX_BASE,
   logo: HSEX_BASE + '/static/img/logo.png', icon: HSEX_BASE + '/static/img/logo.png',
   description: '原生首页、榜单、时长分类、搜索、详情和 HLS 播放。'

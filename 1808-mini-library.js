@@ -204,7 +204,7 @@ function parseDetailPage(ctx, html, id) {
 
 function getManifest() {
   return {
-    id: "1808-online", name: "1808在线", title: "1808在线", version: "1.0.6", author: "Alan huang",
+    id: "1808-online", name: "1808在线-Alan", title: "1808在线-Alan", version: "1.0.7", author: "Alan huang",
     logo: ICON, icon: ICON, site: SITE, adult: true,
     capabilities: { home: true, category: true, detail: true, search: false, resourceVersions: true, playback: true, resourceMatching: false },
     aggregation: { search: false, playbackHistory: true, resourceMatching: false },
@@ -222,7 +222,7 @@ async function getHome(ctx) {
   try { latest = (await loadCategory(ctx, 'latest')).items.slice(0, 18); if (!latest.length) throw new Error('最新片单为空'); }
   catch (e) { error = String(e && e.message || e); latest = fallbackItems(ctx); }
   return {
-    pageType: 'home', id: '1808-home', title: '1808在线', heroAspectRatio: '2:3', hero: latest.slice(0, 6), items: latest,
+    pageType: 'home', id: '1808-home', title: '1808在线-Alan', heroAspectRatio: '2:3', hero: latest.slice(0, 6), items: latest,
     sections: [{ ...CATEGORIES[0], title: error ? '历史推荐（2026-07-18，实时加载失败）' : CATEGORIES[0].title,
       lazy: false, items: latest, error: error || undefined, moreAction: categoryMoreAction(CATEGORIES[0]) }]
       .concat(CATEGORIES.slice(1).map(v => ({ ...v, lazy: true, items: [], moreAction: categoryMoreAction(v),
