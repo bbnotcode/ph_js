@@ -1336,3 +1336,15 @@ test('SuperPorn keeps 48 items from the same homepage after a transient error', 
   assert.equal(h.sections[0].items.length, 48);
   assert.equal(h.hero.length, 6);
 });
+
+test('591AV keeps the full 24-card landing page and does not pin category navigation to page one', async () => {
+  const c = load('591av-mini-library.js');
+  let n = 0;
+  c.fetchResponse = async () => ++n === 1 ? {status:502} : {status:200,data:'page'};
+  c.parseCards = () => Array.from({length:24}, (_,i) => ({id:String(i)}));
+  const shelf = (await c.getHome({})).sections[1];
+  assert.equal(n, 2);
+  assert.equal(shelf.items.length, 24);
+  assert.equal(shelf.moreAction.page, undefined);
+  assert.equal(c.rankItems([{}], 2)[0].rank, 49);
+});

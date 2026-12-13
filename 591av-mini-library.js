@@ -8,7 +8,7 @@ const WidgetMetadata = {
   id: '591av-mini-library',
   name: '591AV-Alan',
   title: '591AV-Alan',
-  version: '1.3.3',
+  version: '1.3.4',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: AV591_DEFAULT_BASE,
@@ -73,7 +73,7 @@ async function getHome(ctx) {
   let latest = [];
   let latestError = '';
   try {
-    latest = parseCards(await fetchText(ctx, listingURL(ctx, AV591_SECTIONS[0], 1, 'post_date')), ctx).slice(0, 20);
+    latest = parseCards(await fetchText(ctx, listingURL(ctx, AV591_SECTIONS[0], 1, 'post_date')), ctx);
   } catch (error) {
     latestError = errorMessage(error);
   }
@@ -106,7 +106,7 @@ async function buildBrowseCards(ctx) {
     const lead = previews[0];
     return { id: category.id, title: category.title, type: 'collection', poster: lead.poster, backdrop: lead.backdrop || lead.poster,
       imageHeaders: lead.imageHeaders, posterHeaders: lead.posterHeaders, backdropHeaders: lead.backdropHeaders, previewItems: previews,
-      action: { type: 'category', id: category.id, pageId: category.id, title: category.title, page: 1, currentPage: 1, itemAspectRatio: '16:9' } };
+      action: { type: 'category', id: category.id, pageId: category.id, title: category.title, itemAspectRatio: '16:9' } };
   });
   return cards.filter(Boolean);
 }
@@ -125,7 +125,7 @@ async function getHomeSection(ctx) {
   }
   const section = findSection(value(ctx, ['sectionId', 'pageId', 'id'], 'new')) || AV591_SECTIONS[0];
   try {
-    const items = parseCards(await fetchText(ctx, listingURL(ctx, section, 1, section.sort || 'post_date')), ctx).slice(0, 20);
+    const items = parseCards(await fetchText(ctx, listingURL(ctx, section, 1, section.sort || 'post_date')), ctx);
     return {
       id: section.id, title: section.title, style: section.style, lazy: false,
       moreAction: categoryAction(section),
@@ -334,7 +334,7 @@ function categoryPath(id) {
 function categoryAction(category) {
   return {
     type: 'category', id: category.id, pageId: category.id, title: category.title,
-    page: 1, currentPage: 1, itemAspectRatio: '16:9'
+    itemAspectRatio: '16:9'
   };
 }
 
@@ -402,7 +402,7 @@ function parseTotalItems(html) {
 function rankItems(items, page) {
   return items.map(function (item, index) {
     const copy = Object.assign({}, item);
-    copy.rank = (positiveInt(page, 1) - 1) * Math.max(items.length, 1) + index + 1;
+    copy.rank = (positiveInt(page, 1) - 1) * 48 + index + 1;
     return copy;
   });
 }
@@ -420,7 +420,17 @@ function playbackHeaders(ctx, referer) {
 }
 
 async function fetchText(ctx, url, options) {
-  const response = await fetchResponse(url, requestHeaders(ctx, options), 15);
+  const isLatest = url === baseURL(ctx) + '/new/';
+  const headers = requestHeaders(ctx, options);
+  let response;
+  try {
+    response = await fetchResponse(url, headers, isLatest ? 9 : 15);
+  } catch (error) {
+    if (!isLatest) throw error;
+  }
+  if (isLatest && (!response || responseStatus(response) >= 500)) {
+    response = await fetchResponse(url, headers, 10);
+  }
   const status = responseStatus(response);
   const text = await responseText(response);
   if (status && (status < 200 || status >= 400)) throw new Error('HTTP ' + status + '：' + url);
