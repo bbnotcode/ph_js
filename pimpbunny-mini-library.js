@@ -5,7 +5,7 @@ const PB_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.3
 const PB_LOGO = PB_BASE + '/static/v2/images/favicon/favicon-192x192.png';
 
 const WidgetMetadata = {
-  id: 'pimpbunny-mini-library', name: 'PimpBunny-Alan', title: 'PimpBunny-Alan', version: '1.0.1',
+  id: 'pimpbunny-mini-library', name: 'PimpBunny-Alan', title: 'PimpBunny-Alan', version: '1.0.2',
   author: 'Alan huang', logo: PB_LOGO, icon: PB_LOGO, site: PB_BASE,
   description: 'PimpBunny 自定义媒体库，支持视频列表、分类、搜索、详情、多清晰度和原生 MP4 播放。'
 };
@@ -32,7 +32,7 @@ function getManifest() {
 async function getHome(ctx) {
   const home = normalizeContext(ctx);
   let latest = [];
-  try { latest = (await loadItems(home, PB_SECTIONS[0], 1)).slice(0, 18); } catch (_) { latest = []; }
+  try { latest = (await loadItems(home, PB_SECTIONS[0], 1)); } catch (_) { latest = []; }
   return {
     pageType: 'home', id: 'pimpbunny-home', title: 'PimpBunny-Alan', heroAspectRatio: '16:9', hero: latest.slice(0, 6),
     sections: PB_SECTIONS.map(function (section, index) {
@@ -47,7 +47,7 @@ async function getHomeSection(ctx) {
   const input = normalizeContext(ctx);
   const section = findSection(value(input, 'sectionId') || value(input, 'id')) || PB_SECTIONS[0];
   try {
-    let items = (await loadItems(input, section, 1)).slice(0, 18);
+    let items = (await loadItems(input, section, 1));
     if (section.style === 'discover.ranked') items = items.map(withRank);
     return { id: section.id, title: section.title, style: section.style, lazy: false, items: items, moreAction: categoryAction(section) };
   } catch (error) {
@@ -61,7 +61,7 @@ async function getCategory(ctx) {
   const page = positiveInt(value(input, 'page') || value(input, 'pg') || value(input, 'currentPage'), 1);
   const html = await fetchText(input, pageURL(baseURL(input) + section.path, page));
   let items = parseList(input, html);
-  if (section.style === 'discover.ranked') items = items.map(function (item, i) { return withRank(item, (page - 1) * 28 + i); });
+  if (section.style === 'discover.ranked') items = items.map(function (item, i) { return withRank(item, (page - 1) * 32 + i); });
   return { pageType: 'category', id: section.id, title: section.title, style: 'media.posterGrid', itemAspectRatio: '16:9', page: page,
     hasMore: hasNext(html, page), nextPage: hasNext(html, page) ? page + 1 : undefined, items: items };
 }
@@ -121,17 +121,17 @@ function getPlayback(ctx) { return resolvePlayback(ctx); }
 
 function parseList(ctx, html) {
   const out = [], seen = {};
-  const re = /<a\b[^>]*class=["'][^"']*ui-card-link[^"']*["'][^>]*href=["']([^"']*\/videos\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const re = /<a\b(?=[^>]*\bclass=["'][^"']*\b(?:ui-card-link|b6m-video)\b)(?=[^>]*\bhref=["']([^"']*\/videos\/[^"']+)["'])[^>]*>([\s\S]*?)<\/a>/gi;
   let match;
   while ((match = re.exec(html || '')) !== null) {
     const url = absolute(ctx, match[1]);
     if (!url || seen[url] || /\/videos\/(?:\d+\/)?$/i.test(url)) continue;
     const block = match[2];
     const poster = absolute(ctx, first(block, /<img\b[^>]*(?:data-original|data-webp|data-src)=["']([^"']+)["']/i) || first(block, /<img\b[^>]*src=["']([^"']+)["']/i));
-    const title = clean(first(block, /<img\b[^>]*alt=["']([^"']+)["']/i) || first(block, /ui-card-title[^>]*>([\s\S]*?)<\/div>/i));
+    const title = clean(first(block, /<img\b[^>]*alt=["']([^"']+)["']/i) || first(block, /(?:ui-card-title|_title_)[^>]*>([\s\S]*?)<\/div>/i));
     if (!title || !poster || /^data:/i.test(poster)) continue;
     seen[url] = true;
-    const duration = clean(first(block, /ui-card-duration[^>]*>([\s\S]*?)<\/div>/i)).replace(/4K/gi, '').trim();
+    const duration = clean(first(block, /(?:ui-card-duration|_duration_)[^>]*>([\s\S]*?)<\/div>/i)).replace(/4K/gi, '').trim();
     const marked4k = /ui-card-pbn-4k/i.test(block);
     out.push({ id: url, title: title, subtitle: duration || undefined, remarks: marked4k ? '4K 标记' : duration || undefined, type: 'movie',
       poster: poster, backdrop: poster, imageHeaders: imageHeaders(url), aspectRatio: '16:9',
@@ -154,6 +154,24 @@ function parseDetail(ctx, html, url) {
 
 function parseQualities(html) {
   const candidates = [], slots = {};
+  const players = /<astro-island\b[^>]*\sprops=(["'])([\s\S]*?)\1/gi;
+  let player;
+  while ((player = players.exec(html || ''))) {
+    if (!player[2].includes('sources')) continue;
+    try {
+      const props = JSON.parse(decode(player[2]));
+      if (props.isPremium && props.isPremium[1]) continue;
+      for (const row of (props.sources && props.sources[1]) || []) {
+        const data = row && row[1];
+        if (!data || !data.src || !data.name) continue;
+        const label = text(data.name[1]);
+        const url = text(data.src[1]);
+        const height = /^4k$/i.test(label) ? 2160 : /^2k$/i.test(label) ? 1440 : parseInt(label, 10);
+        if (!height || !/^https:\/\//i.test(url) || !isMedia(url) || /upgrade=true/i.test(url)) continue;
+        slots[label] = { id: String(height), title: label, height: height, url: url };
+      }
+    } catch (_) { /* Ignore unrelated or malformed components. */ }
+  }
   const pair = /\b(video_url|video_alt_url(\d*))\s*:\s*'([^']+)'[\s\S]{0,900}?\b\1_text\s*:\s*'([^']+)'/gi;
   let m;
   while ((m = pair.exec(html || '')) !== null) {
@@ -181,15 +199,29 @@ async function fetchText(ctx, url) {
 async function fetchPage(ctx, url) {
   const headers = requestHeaders(url);
   let response;
-  if (typeof Widget !== 'undefined' && Widget.http) {
-    if (typeof Widget.http.get === 'function') response = await Widget.http.get(url, { headers: headers });
-    else if (typeof Widget.http.request === 'function') response = await Widget.http.request({ url: url, method: 'GET', headers: headers });
-  } else if (typeof $http !== 'undefined') {
-    if (typeof $http.get === 'function') response = await $http.get(url, { headers: headers });
-    else if (typeof $http.request === 'function') response = await $http.request({ url: url, method: 'GET', headers: headers });
+  try {
+    if (typeof Widget !== 'undefined' && Widget.http) {
+      if (typeof Widget.http.get === 'function') response = await Widget.http.get(url, { headers: headers });
+      else if (typeof Widget.http.request === 'function') response = await Widget.http.request({ url: url, method: 'GET', headers: headers });
+    } else if (typeof $http !== 'undefined') {
+      if (typeof $http.get === 'function') response = await $http.get(url, { headers: headers });
+      else if (typeof $http.request === 'function') response = await $http.request({ url: url, method: 'GET', headers: headers });
+    }
+  } catch (error) {
+    if (typeof Widget === 'undefined' || !Widget.browser || typeof Widget.browser.fetch !== 'function') throw error;
   }
-  const body = unwrap(response);
-  if (!body || /Just a moment|cf-mitigated|Cloudflare Ray ID/i.test(body)) throw new Error('页面请求失败或遇到 Cloudflare 验证: ' + url);
+  const read = async result => result && typeof result.text === 'function'
+    ? await result.text() : unwrap(result && result.html || result);
+  const pending = html => !html || /Just a moment|cf-mitigated|Cloudflare Ray ID|Establishing a secure connection|Please enable JavaScript to continue/i.test(html);
+  let body = await read(response);
+  const status = Number(response && (response.status || response.statusCode));
+  if ((pending(body) || status === 403) && typeof Widget !== 'undefined' && Widget.browser && typeof Widget.browser.fetch === 'function') {
+    const page = await Widget.browser.fetch(url, { visible: false, waitAfterLoad: 4, timeout: 20, timeoutSeconds: 20 });
+    body = await read(page);
+    if (pending(body)) throw new Error('网站验证尚未完成，请稍后重试');
+    return { html: body, cookie: '' };
+  }
+  if (pending(body) || status >= 400) throw new Error('网站未返回可用页面，请检查站点验证');
   return { html: body, cookie: responseCookies(response) };
 }
 

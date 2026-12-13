@@ -1085,3 +1085,22 @@ test('Stripchat only uses a configured backup after failure and does not forward
   c.httpGet = async () => ({ variants:[{url:'https://elsewhere.invalid/test.m3u8'}] });
   await assert.rejects(c.resolvePlayback(ctx), /没有可用/);
 });
+
+test('PimpBunny renders full new card grids and old cards, and reads public player sources', async () => {
+  const c = load('pimpbunny-mini-library.js');
+  const cards = Array.from({length:32}, (_, i) => '<a href="/videos/demo-'+i+'/" class="_link_f5do2_7 b6m-video"><img src="/cover.jpg" alt="Demo"></a>').join('');
+  c.Widget.http.get = async () => ({ status:403, data:'Establishing a secure connection' });
+  c.Widget.browser = { fetch: async () => ({ html:cards + '<a href="/videos/2/">Next</a>' }) };
+  const h = await c.getHome({});
+  assert.equal(h.sections[0].items.length, 32);
+  const first = await c.getCategory({ pageId:'latest', page:1 });
+  assert.equal(first.hasMore, true);
+  assert.equal(first.items.length, 32);
+  assert.equal((await c.getHomeSection({ sectionId:'viewed' })).items.length, 32);
+  assert.equal(c.parseList({}, cards.replaceAll('_link_f5do2_7 b6m-video','ui-card-link')).length, 32);
+  const props = { isPremium:[0,false],sources:[1,['2K','1080p','720p'].map(name=>[0,{name:[0,name],src:[0,'https://example.org/'+name+'.mp4/']}])] };
+  const player = () => '<astro-island props="'+JSON.stringify(props).replaceAll('"','&quot;')+'"></astro-island>';
+  assert.deepEqual(plain(c.parseQualities(player()).map(x=>x.title)), ['2K','1080p','720p']);
+  props.isPremium[1] = true;
+  assert.equal(c.parseQualities(player()).length,0);
+});
