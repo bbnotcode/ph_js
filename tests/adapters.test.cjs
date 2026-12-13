@@ -1025,3 +1025,22 @@ test('Olevod uses live shelves and the full 48-item navigation listing', async (
   assert.match(fallback.subtitle, /推荐/);
   assert.equal(fallback.hasMore, false);
 });
+
+test('Olevod mobile tries the same category tab on missing or short navigation responses', async () => {
+  const c = load('olevod-mini-library.js');
+  const seen = [];
+  c.browserPage = async url => {
+    seen.push(url);
+    return { requests: ['https://example.org/v1/pub/vod/list/a/2/0/0/b/1/8',
+      'https://example.org/v1/pub/vod/list/a/1/0/0/b/1/8'] };
+  };
+  c.httpGet = async url => {
+    assert.match(url, /\/1\/0\/0\/b\/1\/48$/);
+    const n = seen.length === 1 ? 12 : 48;
+    return { list: Array.from({ length: n }, (_, i) => ({ id:i+1, typeId1:1 })), total: 115 };
+  };
+  const list = await c.getCategory({ pageId: '1' });
+  assert.match(seen[1], /tabs-1\.html/);
+  assert.equal(list.items.length, 48);
+  assert.equal(list.nextPage, 2);
+});

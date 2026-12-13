@@ -63,7 +63,7 @@ const WidgetMetadata = {
   id: 'baiplay_olevod_media_library',
   name: '欧乐影院-Alan',
   title: '欧乐影院-Alan',
-  version: '1.0.9',
+  version: '1.0.10',
   author: 'Alan huang',
   site: BASE,
   logo: IMAGE + '/uploads/file/2ba1599ea6adbd319aeb2d9d77577ce2_20221229161103.png'
@@ -299,17 +299,28 @@ function rewritePagedURL(url, page, pageSize) {
 async function categoryPage(categoryId, page, pageSize) {
   const filters = [categoryById(categoryId).title, '全部地区', '全部年份', '全部类型', '全部', '全部', '最新'];
   const nav = BASE + '/nav/' + filters.map(encodeURIComponent).join('/') + '.html';
-  const browserResult = await browserPage(nav, {
-    timeout: 15, timeoutSeconds: 15, waitAfterLoad: 3
-  });
-  const signedList = capturedURL(browserResult, url =>
-    url.includes('/v1/pub/vod/list/') && url.includes('/' + categoryId + '/0/0/') &&
-    /\/\d+\/48(?:\?|$)/.test(url)
-  );
-  if (!signedList) throw new Error('未加载完整分类列表，请重试');
-  const payload = await httpGet(rewritePagedURL(signedList, page, pageSize));
-  const data = payload && payload.list !== undefined ? payload : (payload && payload.data) || {};
-  if (!Array.isArray(data.list) || Number(data.page || page) !== page) throw new Error('分类页响应不匹配');
+  const sources = [nav, BASE + '/tabs-' + categoryId + '.html?_dreamby=' + Date.now()];
+  let data;
+  for (const source of sources) {
+    try {
+      const result = await browserPage(source, {
+        timeout: 12, timeoutSeconds: 12, waitAfterLoad: 3.5
+      });
+      const isList = url => url.includes('/v1/pub/vod/list/') &&
+        url.includes('/' + categoryId + '/0/0/') && /\/\d+\/\d+(?:\?|$)/.test(url);
+      const signedList = capturedURL(result, url => isList(url) && /\/48(?:\?|$)/.test(url))
+        || capturedURL(result, isList);
+      if (!signedList) continue;
+      const payload = await httpGet(rewritePagedURL(signedList, page, pageSize));
+      const candidate = payload && payload.list !== undefined ? payload : (payload && payload.data) || {};
+      if (!Array.isArray(candidate.list) || Number(candidate.page || page) !== page ||
+          (!candidate.list.length && page === 1) ||
+          (Number(candidate.total) > page * pageSize && candidate.list.length < pageSize)) continue;
+      data = candidate;
+      break;
+    } catch (_) { /* Try the alternate category entry point on mobile. */ }
+  }
+  if (!data) throw new Error('未加载完整分类列表，请重试');
   const list = data.list;
   return {
     items: list.map(item => mediaItem(item, categoryById(categoryId).type)),
