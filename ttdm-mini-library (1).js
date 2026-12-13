@@ -1,7 +1,7 @@
 // @name 天天动漫
 // @version 1.0.1
 // 动漫目录适配（含中国/日本/欧美/其他/动画电影/里番）。无需 Node、DOMParser 或浏览器执行。
-var WidgetMetadata = { id: 'ttdm-mini-library', title: '天天动漫-Alan', name: '天天动漫-Alan', version: '1.0.3', author: 'Alan huang', description: '动漫分类、搜索、选集和多线路播放（含里番）' };
+var WidgetMetadata = { id: 'ttdm-mini-library', title: '天天动漫-Alan', name: '天天动漫-Alan', version: '1.0.4', author: 'Alan huang', description: '动漫分类、搜索、选集和多线路播放（含里番）' };
 (function () {
 'use strict';
 var BASE = 'https://www.ttdm13.me';
@@ -83,7 +83,7 @@ async function getCategory(value) {
 }
 async function getHomeSection(value) {
   var c=context(value), id=String(c.sectionId || c.pageId || c.id || '1');
-  try { var p=await getCategory(Object.assign({},c,{pageId:id,page:1})); return {id:id,title:p.title,style:'discover.posterCompact',lazy:false,items:p.items.slice(0,12),moreAction:{type:'category',pageId:id,title:p.title}}; }
+  try { var p=await getCategory(Object.assign({},c,{pageId:id,page:1})); return {id:id,title:p.title,style:'discover.posterCompact',lazy:false,items:p.items,moreAction:{type:'category',pageId:id,title:p.title}}; }
   catch (e) { return {id:id,title:CATS[id] || '动漫',style:'discover.posterCompact',lazy:false,items:[],subtitle:String(e.message || e)}; }
 }
 async function getHome(value) {

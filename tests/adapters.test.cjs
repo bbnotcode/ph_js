@@ -1175,5 +1175,6 @@ test('TTDM renders the current JavaScript page and keeps all 40 titles', async (
   c.Widget.browser = {fetch: async () => ({html:html+'<a title="下一页" href="/vod-show/1--------2---/">Next</a>'})};
   const list = await c.getCategory({pageId:'1', page:1});
   assert.equal(list.items.length,40);
+  assert.equal((await c.getHome({})).sections[0].items.length,40);
   assert.equal(list.hasMore,true);
 });
