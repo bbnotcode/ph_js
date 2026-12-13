@@ -1139,3 +1139,16 @@ test('IYF search uses the paginated 36-result list instead of autocomplete', asy
   assert.equal(list.items.length,36);
   assert.equal(list.hasMore,false);
 });
+
+test('IYF selects the anonymous 576p entry, respects restrictions and resolves short video paths', async () => {
+  const c = load('iyf-tv-mini-library.js');
+  const video = {uniqueID: 123, videoType:0, isVip:false, charge:0};
+  const list = [{resolution:1080,isVip:true,mediaUrl:'https://example.org/vip.m3u8'},
+    {resolution:'576',isVip:false,isLimit:false,mediaUrl:'https://example.org/standard.m3u8'}];
+  c.Widget.http.request = async ({url}) => ({data: {ret:200, data: url.includes('videodetails') ? {detailInfo:video} : {list}}});
+  assert.equal(await c.iyfPublicStream('movie',false),'https://example.org/standard.m3u8');
+  list[1].isLimit = true;
+  assert.equal(await c.iyfPublicStream('movie',false),'');
+  c.iyfJSON = async () => [{ charge:0, flvPathList:[{result:'https://example.org/short.m3u8'}] }];
+  assert.equal(await c.iyfPublicStream('short',true),'https://example.org/short.m3u8');
+});

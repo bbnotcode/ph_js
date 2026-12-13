@@ -30,7 +30,7 @@ const IYF_CATEGORIES = [
 ];
 
 const WidgetMetadata = {
-  id: 'iyf-tv-v2', name: '爱壹帆 V2-Alan', title: '爱壹帆 V2-Alan', version: '2.3.2', author: 'Alan huang',
+  id: 'iyf-tv-v2', name: '爱壹帆 V2-Alan', title: '爱壹帆 V2-Alan', version: '2.3.3', author: 'Alan huang',
   logo: 'https://static.iyf.tv/images/iyf.tvgl.png?v=8', icon: 'https://static.iyf.tv/images/iyf.tvgl.png?v=8',
   capabilities: { home: true, category: true, detail: true, search: true, resourceVersions: true, playback: true, resourceMatching: false },
   aggregation: { search: true, playbackHistory: true, resourceMatching: false },
@@ -82,10 +82,12 @@ async function iyfResponseJSON(value, depth) {
     const text = value.trim().replace(/^\uFEFF/, '');
     if (!text) throw new Error('响应为空');
     try { return JSON.parse(text); }
-    catch (_) { throw new Error('响应不是 JSON：' + text.slice(0, 80).replace(/\s+/g, ' ')); }
+    catch (_) { throw new Error('响应不是 JSON'); }
   }
   if (!value || typeof value !== 'object') throw new Error('响应类型为 ' + typeof value);
   // 站点原始结构：{ ret, data: { code, info } }
+  if (value.ret !== undefined && value.data !== undefined) return value;
+  if (value.detailInfo || Array.isArray(value.list)) return { ret: 200, data: value };
   if (value.data && typeof value.data === 'object' && (value.data.code !== undefined || Array.isArray(value.data.info))) return value;
   // 某些 Dreamby HTTP 实现直接返回站点的 data 字段。
   if (value.code !== undefined || Array.isArray(value.info)) return { ret: 200, data: value };
@@ -305,11 +307,35 @@ function iyfMediaCandidates(result) {
   }
   walk(result); return found;
 }
+async function iyfPublicStream(key, short) {
+  const mediaKey = encodeURIComponent(key);
+  if (short) {
+    const info = (await iyfJSON(IYF_UPLOAD + '/api/video/play?cinema=1&id=' + mediaKey +
+      '&a=1&device=1&ispath=true&alluser=1'))[0];
+    if (!info || Number(info.charge) > 0) return '';
+    const paths = (info.flvPathList || []).filter(x => !x.isVip && !x.isLimit);
+    return iyfMediaCandidates(paths)[0] || '';
+  }
+  const base = 'https://api.iyf.tv/api/video/';
+  const detail = await iyfHTTPJSON(base + 'videodetails?mediaKey=' + mediaKey);
+  const video = detail.data && detail.data.detailInfo;
+  if (!video || !video.uniqueID || video.isVip || Number(video.charge) > 0) return '';
+  const playback = await iyfHTTPJSON(base + 'getplaydata?mediaKey=' + mediaKey +
+    '&videoId=' + encodeURIComponent(video.uniqueID) + '&videoType=' + encodeURIComponent(video.videoType || 0) + '&liveLine=');
+  const list = (playback.data && playback.data.list) || [];
+  const entry = list.find(x => Number(x.resolution) === 576 && !x.isVip && !x.isLimit && x.mediaUrl);
+  return entry ? iyfMediaCandidates(entry.mediaUrl)[0] || '' : '';
+}
 async function resolvePlayback(input) {
   const itemId = iyfText(iyfPick(input, ['itemId', 'id'], '')); const meta = iyfDecode(itemId); const key = iyfText(iyfPick(input, ['episodeId', 'playId'], '')) || meta.k;
   if (!key) throw new Error('爱壹帆播放：缺少内容或选集 ID');
   let candidates = [];
+  try {
+    const stream = await iyfPublicStream(key, meta.n);
+    if (stream) candidates.push(stream);
+  } catch (_) { /* Try the browser if the public API is unavailable. */ }
   for (const visible of [false, true]) {
+    if (candidates.length) break;
     try {
       const capture = await iyfPlaybackCapture(key, visible, meta.n);
       candidates = iyfMediaCandidates(capture.result);
