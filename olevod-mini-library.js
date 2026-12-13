@@ -63,7 +63,7 @@ const WidgetMetadata = {
   id: 'baiplay_olevod_media_library',
   name: '欧乐影院-Alan',
   title: '欧乐影院-Alan',
-  version: '1.0.8',
+  version: '1.0.9',
   author: 'Alan huang',
   site: BASE,
   logo: IMAGE + '/uploads/file/2ba1599ea6adbd319aeb2d9d77577ce2_20221229161103.png'
@@ -206,21 +206,21 @@ async function homeList(categoryId) {
   return Array.isArray(payload && payload.list) ? payload.list : [];
 }
 
-function getHome() {
-  const first = HOME_BOOTSTRAP.map(item => mediaItem(item, 'movie'));
+async function getHome() {
+  const shelves = await Promise.all(CATEGORIES.map(async category => {
+    const result = await getHomeSection({ sectionId: 'olevod-' + category.id, style: 'discover.posterCompact' });
+    if (result.items && result.items.length) return result;
+    return {
+      ...result, subtitle: '实时加载失败，显示历史推荐',
+      items: (CATEGORY_BOOTSTRAP[category.id] || []).map(item => mediaItem(item, category.type)),
+      moreAction: { type: 'category', pageId: String(category.id), title: category.title, itemAspectRatio: '2:3' }
+    };
+  }));
+  const first = shelves[0].items.length ? shelves[0].items : HOME_BOOTSTRAP.map(item => mediaItem(item, 'movie'));
   return {
     pageType: 'home', id: 'olevod-home', title: '欧乐影院-Alan',
     heroAspectRatio: '16:9', hero: first.slice(0, 6).map(item => ({ ...item, aspectRatio: '16:9' })),
-    sections: [{
-      id: 'olevod-bootstrap', title: '首页精选', style: 'discover.standard', contentType: 'movie',
-      lazy: false, isLazy: false, items: first,
-      moreAction: { type: 'category', id: '1', pageId: '1', title: '电影', itemAspectRatio: '2:3' }
-    }].concat(CATEGORIES.map(category => ({
-      id: 'olevod-' + category.id, title: category.title, style: 'discover.posterCompact', contentType: category.type,
-      lazy: false, isLazy: false,
-      items: (CATEGORY_BOOTSTRAP[category.id] || []).map(item => mediaItem(item, category.type)),
-      moreAction: { type: 'category', id: String(category.id), pageId: String(category.id), title: category.title, itemAspectRatio: '2:3' }
-    })))
+    sections: shelves
   };
 }
 
@@ -297,16 +297,20 @@ function rewritePagedURL(url, page, pageSize) {
 }
 
 async function categoryPage(categoryId, page, pageSize) {
-  const browserResult = await browserPage(BASE + '/tabs-' + categoryId + '.html?_dreamby=' + Date.now(), {
-    timeout: 12, timeoutSeconds: 12, waitAfterLoad: 2.5
+  const filters = [categoryById(categoryId).title, '全部地区', '全部年份', '全部类型', '全部', '全部', '最新'];
+  const nav = BASE + '/nav/' + filters.map(encodeURIComponent).join('/') + '.html';
+  const browserResult = await browserPage(nav, {
+    timeout: 15, timeoutSeconds: 15, waitAfterLoad: 3
   });
   const signedList = capturedURL(browserResult, url =>
-    url.includes('/v1/pub/vod/list/') && url.includes('/' + categoryId + '/0/0/')
-  ) || capturedURL(browserResult, url => url.includes('/v1/pub/vod/list/'));
-  if (!signedList) throw new Error('分类页没有返回已签名列表请求');
+    url.includes('/v1/pub/vod/list/') && url.includes('/' + categoryId + '/0/0/') &&
+    /\/\d+\/48(?:\?|$)/.test(url)
+  );
+  if (!signedList) throw new Error('未加载完整分类列表，请重试');
   const payload = await httpGet(rewritePagedURL(signedList, page, pageSize));
   const data = payload && payload.list !== undefined ? payload : (payload && payload.data) || {};
-  const list = Array.isArray(data.list) ? data.list : [];
+  if (!Array.isArray(data.list) || Number(data.page || page) !== page) throw new Error('分类页响应不匹配');
+  const list = data.list;
   return {
     items: list.map(item => mediaItem(item, categoryById(categoryId).type)),
     total: Number(data.total) || 0,
@@ -319,23 +323,24 @@ async function getCategory(input) {
   const id = Number(pick(input, ['pageId', 'categoryId', 'id'], 1));
   const page = Math.max(1, Number(pick(input, ['page', 'pg', 'currentPage', 'pageNumber', 'pageIndex'], 1)) || 1);
   const category = categoryById(id);
-  const pageSize = 24;
+  const pageSize = 48;
   let result;
   try {
     result = await categoryPage(id, page, pageSize);
   } catch (error) {
     if (page !== 1) throw new Error(category.title + '第 ' + page + ' 页加载失败：' + error.message);
     const items = (await homeList(id)).map(item => mediaItem(item, category.type));
-    result = { items, total: items.length + 1, page: 1, pageSize: items.length };
+    result = { items, total: items.length, page: 1, pageSize: items.length, preview: true };
   }
-  const hasMore = result.total
+  const hasMore = !result.preview && result.items.length > 0 && (result.total
     ? result.page * result.pageSize < result.total
-    : result.items.length >= result.pageSize;
+    : result.items.length >= result.pageSize);
   return {
     pageType: 'category', id: String(id), title: category.title, style: 'media.posterGrid',
     itemAspectRatio: '2:3', page: result.page, currentPage: result.page,
     pageSize: result.pageSize, limit: result.pageSize, total: result.total,
-    nextPage: result.page + 1, hasMore, items: result.items
+    subtitle: result.preview ? '分类加载失败，暂时展示首页推荐，请重新进入分类' : undefined,
+    nextPage: hasMore ? result.page + 1 : null, hasMore, items: result.items
   };
 }
 

@@ -1003,3 +1003,25 @@ test('Hanime1 keeps category links available if artwork fails', async () => {
   assert.deepEqual(plain(h.sections[0].items.map(x => x.action.pageId)), plain(h.sections.slice(1).map(x => x.id)));
   assert.equal(h.sections[1].items.length, 0);
 });
+
+test('Olevod uses live shelves and the full 48-item navigation listing', async () => {
+  const c = load('olevod-mini-library.js');
+  const rows = n => Array.from({ length: n }, (_, id) => ({ typeId1: 1, id: id+1, name: 'Demo' }));
+  c.homeList = async id => rows(id === 14 ? 8 : 12);
+  const h = await c.getHome();
+  assert.deepEqual(plain(h.sections.map(s => s.items.length)), [12,8,12,12,12,12]);
+  let request;
+  c.browserPage = async url => {
+    assert.match(decodeURIComponent(url), /nav\/电影\/.*最新\.html$/);
+    return { requests: ['https://example.org/v1/pub/vod/list/a/1/0/0/b/1/8', 'https://example.org/v1/pub/vod/list/a/1/0/0/b/1/48'] };
+  };
+  c.httpGet = async url => { request = url; return { list: rows(48), page: 2, total: 96 }; };
+  const p = await c.getCategory({ pageId: '1', page: 2 });
+  assert.match(request, /\/2\/48$/);
+  assert.equal(p.items.length, 48);
+  assert.equal(p.hasMore, false);
+  c.browserPage = async () => ({});
+  const fallback = await c.getCategory({ pageId: '1' });
+  assert.match(fallback.subtitle, /推荐/);
+  assert.equal(fallback.hasMore, false);
+});
