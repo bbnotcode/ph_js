@@ -1348,3 +1348,14 @@ test('591AV keeps the full 24-card landing page and does not pin category naviga
   assert.equal(shelf.moreAction.page, undefined);
   assert.equal(c.rankItems([{}], 2)[0].rank, 49);
 });
+
+test('HSEX keeps 24 latest items and refreshes the original detail URL without query parameters', async () => {
+  const c = load('hsex-mini-library.js');
+  c.getCategory = async () => ({items:Array.from({length:24}, (_,i) => ({id:String(i)}))});
+  assert.equal((await c.getHome({})).sections[0].items.length, 24);
+  let request;
+  c.readResponse = async (url, headers) => { request = {url, headers}; return {url,text:'<video></video>'}; };
+  await c.loadDetail({}, '123');
+  assert.equal(request.url, 'https://hsex.icu/video-123.htm');
+  assert.equal(request.headers['Cache-Control'], 'no-cache');
+});

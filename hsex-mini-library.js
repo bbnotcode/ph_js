@@ -4,7 +4,7 @@
 const HSEX_BASE = 'https://hsex.icu';
 const HSEX_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1';
 const WidgetMetadata = {
-  id: 'hsex-mini-library', name: '好色TV-Alan', title: '好色TV-Alan', version: '1.0.2',
+  id: 'hsex-mini-library', name: '好色TV-Alan', title: '好色TV-Alan', version: '1.0.3',
   author: 'Alan huang', site: HSEX_BASE,
   logo: HSEX_BASE + '/static/img/logo.png', icon: HSEX_BASE + '/static/img/logo.png',
   description: '原生首页、榜单、时长分类、搜索、详情和 HLS 播放。'
@@ -46,7 +46,7 @@ async function getHomeSection(ctx) {
   const section = findSection(value(ctx, ['sectionId', 'pageId', 'id'], 'latest'));
   try {
     const result = await getCategory(Object.assign({}, context(ctx), { pageId: section.id, page: 1, pagination: { page: 1 }, pageInfo: { page: 1 } }));
-    return sectionShell(section, result.items.slice(0, 18), false);
+    return sectionShell(section, result.items, false);
   } catch (error) {
     const result = sectionShell(section, [], false);
     result.subtitle = '加载失败：' + message(error);
@@ -160,7 +160,7 @@ async function resolvePlayback(ctx) {
 async function loadDetail(ctx, id) {
   if (!id) throw new Error('缺少有效的视频编号');
   // Refresh the public page; never cache its signed <source> URL.
-  return await pageResponse(baseURL(ctx) + '/video-' + id + '.htm?_=' + Date.now(), true);
+  return await pageResponse(baseURL(ctx) + '/video-' + id + '.htm', true);
 }
 
 function parseSource(html, url) {
@@ -212,7 +212,7 @@ function pagination(html, prefix, page) {
 async function pageResponse(url, fresh) {
   const headers = { 'User-Agent': HSEX_UA, Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
   if (fresh) { headers['Cache-Control'] = 'no-cache'; headers.Pragma = 'no-cache'; }
-  const response = await readResponse(url, headers, 8);
+  const response = await readResponse(url, headers, 15);
   if (/你搜索的太快|搜索过于频繁/.test(response.text)) throw new Error('源站搜索限频，请稍后再试');
   if (/Just a moment|cf-mitigated|Cloudflare Ray ID|Access denied.*Cloudflare/i.test(response.text)) throw new Error('源站返回 Cloudflare 验证或访问限制，请稍后重试');
   if (!response.text.trim()) throw new Error('源站返回空页面');
