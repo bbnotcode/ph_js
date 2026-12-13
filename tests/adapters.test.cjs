@@ -1324,3 +1324,15 @@ test('YesPorn retains complete shelves and waits for media matching this detail 
   assert.ok(request.options.captureMedia && request.options.timeout >= 20);
   assert.equal(result.url, 'https://example.test/12345/file.mp4');
 });
+
+test('SuperPorn keeps 48 items from the same homepage after a transient error', async () => {
+  const c = load('superporn-mini-library.js');
+  let asked, retried;
+  c.readPage = async (ctx,url) => { asked = url; throw Error('timeout'); };
+  c.Widget.browser = {fetch: async url => { retried = url; return {html:'<div class="thumb-video"></div>'.repeat(48)}; }};
+  c.parseVideoCards = html => Array.from({length:(html.match(/thumb-video/g)||[]).length}, (_,i) => ({id:String(i)}));
+  const h = await c.getHome({});
+  assert.equal(retried, asked);
+  assert.equal(h.sections[0].items.length, 48);
+  assert.equal(h.hero.length, 6);
+});

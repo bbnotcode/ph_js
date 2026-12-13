@@ -19,7 +19,7 @@ const WidgetMetadata = {
   id: 'superporn-mini-library',
   name: 'SuperPorn-Alan',
   title: 'SuperPorn-Alan',
-  version: '1.0.5',
+  version: '1.0.6',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: SP_DEFAULT_BASE,
@@ -68,7 +68,7 @@ async function getHome(ctx) {
   let latest = [];
   let latestError = '';
   try {
-    latest = parseVideoCards(await fetchHTML(ctx, categoryURL(ctx, SP_CATEGORIES[0], 1)), ctx).slice(0, 24);
+    latest = parseVideoCards(await fetchHTML(ctx, categoryURL(ctx, SP_CATEGORIES[0], 1)), ctx);
   } catch (error) {
     latestError = errorMessage(error);
   }
@@ -486,7 +486,27 @@ function hasNextPage(html, page, totalPages, itemCount) {
 }
 
 async function fetchHTML(ctx, url) {
-  const response = await fetchResponse(url, pageHeaders(ctx), 15, 'GET');
+  const listing = url === baseURL(ctx) + '/' || url.indexOf(baseURL(ctx) + '/?page=') === 0;
+  let html;
+  try {
+    html = await readPage(ctx, url, listing ? 9 : 15);
+    if (!listing || /thumb-video/i.test(html)) return html;
+  } catch (error) {
+    if (!listing || /验证/.test(errorMessage(error))) throw error;
+  }
+  // Retry only the requested page. Do not fill a failed page with unrelated videos.
+  if (typeof Widget !== 'undefined' && Widget.browser && typeof Widget.browser.fetch === 'function') {
+    const page = await Widget.browser.fetch(url, { visible:false, timeout:18, waitAfterLoad:3 });
+    html = await responseText(page && (page.html || (page.data && page.data.html)) || page);
+  } else {
+    html = await readPage(ctx, url, 12);
+  }
+  if (!/thumb-video/i.test(html)) throw new Error('站点未返回视频列表');
+  return html;
+}
+
+async function readPage(ctx, url, seconds) {
+  const response = await fetchResponse(url, pageHeaders(ctx), seconds, 'GET');
   const text = await responseText(response);
   const status = responseStatus(response);
   if (status && (status < 200 || status >= 400)) throw new Error('站点返回 HTTP ' + status);
