@@ -8,7 +8,7 @@ const WidgetMetadata = {
   id: 'pb365-mini-library',
   name: '片吧365 Tv-Alan',
   title: '片吧365 Tv-Alan',
-  version: '1.0.3',
+  version: '1.0.4',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: PB365_DEFAULT_BASE,
@@ -338,6 +338,26 @@ function parseTotalPages(html, prefix) {
 }
 
 async function fetchHTML(ctx, url, fresh) {
+  let html = '';
+  let failure;
+  const isListing = /list-\d+\.htm/.test(url);
+  const isVideo = /\/video-\d+\.htm/.test(url);
+  const useful = text => isListing ? /video-\d+\.htm/i.test(text) : isVideo ? /video_url=/i.test(text) : !!text;
+  try {
+    html = await fetchRawPage(ctx, url, fresh);
+    if (useful(html)) return html;
+  } catch (error) { failure = error; }
+  if (typeof Widget !== 'undefined' && Widget.browser && typeof Widget.browser.fetch === 'function') {
+    const page = await Widget.browser.fetch(url, {visible:false, timeout:18, waitAfterLoad:3});
+    const rendered = await responseText(page);
+    if (useful(rendered)) return rendered;
+  }
+  if (failure) throw failure;
+  if (isListing) throw new Error('片吧365 未返回视频列表，请检查站点连接');
+  return html;
+}
+
+async function fetchRawPage(ctx, url, fresh) {
   const headers = pageHeaders(ctx);
   if (fresh) headers['Cache-Control'] = 'no-cache';
   let response;
@@ -379,7 +399,8 @@ async function fetchResponse(url, headers, timeoutSeconds) {
 async function responseText(response) {
   if (typeof response === 'string') return response;
   if (!response) return '';
-  const candidates = [response.data, response.body, response.text, response.responseBody, response.response && response.response.data];
+  if (typeof response.text === 'function') return await response.text();
+  const candidates = [response.html, response.data && response.data.html, response.data, response.body, response.text, response.responseBody, response.response && response.response.data];
   for (let i = 0; i < candidates.length; i++) {
     const entry = candidates[i];
     if (typeof entry === 'string') return entry;

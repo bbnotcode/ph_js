@@ -1288,9 +1288,22 @@ test('PB365 retries a transient list failure once and preserves the page number'
   const urls = [];
   c.Widget.http.get = async url => {
     urls.push(url);
-    return urls.length === 1 ? {status:503} : {status:200, data:'<nav>list-3.htm</nav>'};
+    return urls.length === 1 ? {status:503} : {status:200, data:'<div class="thumbnail"><a href="/video-121.htm"><img src="/a.jpg"></a><h3><a>Test</a></h3></div><nav>list-3.htm</nav>'};
   };
   const page = await c.getCategory({pageId:'latest',page:2});
   assert.equal(page.hasMore, true);
   assert.deepEqual(urls, Array(2).fill('https://hsex1.net/list-2.htm?sort=new'));
+});
+
+test('PB365 can read async text and render a missing listing inside DreamBy', async () => {
+  const c = load('pb365-mini-library.js');
+  const markup = '<div class="thumbnail"><a href="/video-121.htm"><img src="/a.jpg"></a><h3><a>Test</a></h3></div><nav></nav>';
+  let calls = 0;
+  c.Widget.browser = {fetch: async () => { calls++; return {data:{html:markup}}; }};
+  c.Widget.http.get = async () => ({text:async () => markup});
+  assert.equal((await c.getHome({})).hero.length, 1);
+  assert.equal(calls, 0);
+  c.Widget.http.get = async () => ({data:'<html></html>'});
+  assert.equal((await c.getHome({})).hero.length, 1);
+  assert.equal(calls, 1);
 });
