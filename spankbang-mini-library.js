@@ -19,7 +19,7 @@ const WidgetMetadata = {
   id: 'spankbang-dreamby',
   name: 'SpankBang-Alan',
   title: 'SpankBang-Alan',
-  version: '1.0.1',
+  version: '1.0.2',
   author: 'Alan huang',
   logo: SB_LOGO,
   icon: SB_LOGO,
@@ -61,7 +61,7 @@ async function getHome(ctx) {
   const first = SB_SECTIONS[0];
   let latest = [];
   try {
-    latest = parseCards(await fetchText(ctx, pageURL(ctx, first.path, 1)), ctx).slice(0, 18);
+    latest = parseCards(await fetchText(ctx, pageURL(ctx, first.path, 1)), ctx);
   } catch (_) {
     latest = [];
   }
@@ -72,7 +72,7 @@ async function getHome(ctx) {
     heroAspectRatio: '16:9',
     hero: latest.slice(0, 8).map(toHero),
     sections: [
-      { id: first.id, title: first.title, style: first.style, lazy: false, items: latest, moreAction: categoryAction(first) }
+      { id: first.id, title: first.title, style: first.style, lazy: !latest.length, loadAction: { type: 'custom', sectionId: first.id, id: first.id, title: first.title }, items: latest, moreAction: categoryAction(first) }
     ].concat(SB_SECTIONS.slice(1).map(function (section) {
       return { id: section.id, title: section.title, style: section.style, lazy: true, items: [], moreAction: categoryAction(section) };
     }))
@@ -83,7 +83,7 @@ async function getHomeSection(ctx) {
   const input = normalizeContext(ctx);
   const section = findSection(input.sectionId || input.id || input.pageId) || SB_SECTIONS[0];
   try {
-    const items = parseCards(await fetchText(input, pageURL(input, section.path, 1)), input).slice(0, 18);
+    const items = parseCards(await fetchText(input, pageURL(input, section.path, 1)), input);
     if (section.style === 'discover.ranked') items.forEach(function (item, index) { item.rank = index + 1; });
     return { id: section.id, title: section.title, style: section.style, lazy: false, items: items, moreAction: categoryAction(section) };
   } catch (error) {
@@ -207,7 +207,7 @@ function parseCards(html, ctx) {
   const source = String(html || '');
   const heading = source.search(/<h1\b/i);
   const scoped = heading >= 0 ? source.slice(heading) : source;
-  const marker = /<div\b[^>]*data-testid=["']video-item["'][^>]*data-id=["'](\d+)["'][^>]*>/gi;
+  const marker = /<div\b(?=[^>]*data-testid=["']video-item["'])(?=[^>]*data-id=["'](\d+)["'])[^>]*>/gi;
   const hits = [];
   let match;
   while ((match = marker.exec(scoped))) hits.push({ id: match[1], start: match.index });
@@ -325,11 +325,12 @@ async function fetchText(ctx, url) {
   let text = '';
   let httpError = null;
   try {
-    text = responseText(await httpGet(url, {
+    const response = await httpGet(url, {
       headers: requestHeaders(url), timeout: 25,
       useBrowserCookie: true, attachBrowserCookie: true,
       useBrowserFallback: false, browserFallback: false
-    }));
+    });
+    text = response && typeof response.text === 'function' ? await response.text() : responseText(response);
   } catch (error) { httpError = error; }
   if (isUsableHTML(text)) return text;
   const hidden = await browserHTML(url, false);

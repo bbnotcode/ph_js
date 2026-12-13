@@ -1178,3 +1178,13 @@ test('TTDM renders the current JavaScript page and keeps all 40 titles', async (
   assert.equal((await c.getHome({})).sections[0].items.length,40);
   assert.equal(list.hasMore,true);
 });
+
+test('SpankBang full shelves accept reordered attributes and retry an empty first shelf', async () => {
+  const c = load('spankbang-mini-library.js');
+  c.httpGet = async () => ({ text: async () => '' });
+  assert.equal((await c.getHome({})).sections[0].lazy,true);
+  const html = Array.from({length:64},(_,i)=>'<div data-id="'+i+'" data-testid="video-item"><a href="/'+i+'/video/demo"><img src="/x.jpg" alt="Demo"></a></div>').join('');
+  c.httpGet = async () => ({ text: async () => html });
+  assert.equal((await c.getHome({})).sections[0].items.length,64);
+  assert.equal((await c.getHomeSection({sectionId:'trending'})).items.length,64);
+});
