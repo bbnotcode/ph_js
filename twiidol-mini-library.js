@@ -13,7 +13,7 @@ const SECTIONS = [
   { id: "views-24h", title: "24 小时浏览榜", style: "discover.ranked" },
   { id: "downloads-1w", title: "本周下载榜", style: "discover.ranked" },
   { id: "likes-1m", title: "本月点赞榜", style: "discover.ranked" },
-  { id: "popular-users", title: "热门人物", style: "discover.annualWidePreview" }
+  { id: "popular-users", title: "热门人物", style: "discover.annualCategories" }
 ];
 
 function parseContext(ctx) {
@@ -172,7 +172,7 @@ function getManifest() {
     id: "twiidol-twitter-video",
     name: "TwiIdol-Alan",
     title: "TwiIdol Twitter 视频-Alan",
-    version: "1.0.5",
+    version: "1.0.6",
     author: "Alan huang",
     site: `${SITE}${LOCALE}`,
     logo: LOGO,
@@ -234,9 +234,9 @@ function rankingSpec(id) {
 async function loadSection(id, limit) {
   if (id === "latest") return (await request(`/api/history?limit=${limit}&sort=latest&unique=0`)).items || [];
   if (id === "popular-users") {
-    const data = await request(`/api/home`);
-    const map = data.popularItemsByUser || {};
-    return (data.popularUsers || []).map(user => userItem(user, map[user.userId] || map[user.userName] || []));
+    // DreamBy expands category shelves locally. Return the full people list here.
+    const users = await popularUsers(1);
+    return users.map(user => userItem(user, []));
   }
   const spec = rankingSpec(id) || { metric: "views", range: "24h" };
   return (await request(`/api/ranking?metric=${spec.metric}&range=${spec.range}&limit=${limit}`)).items || [];
@@ -246,7 +246,7 @@ async function getHomeSection(ctx) {
   const id = asText(value(ctx, ["sectionId", "id", "pageId"], "latest"));
   const meta = SECTIONS.find(s => s.id === id) || { id, title: asText(value(ctx, ["title"], id)), style: "discover.standard" };
   try {
-    const raw = await loadSection(id, 18);
+    const raw = await loadSection(id, 24);
     const items = id === "popular-users" ? raw : raw.map((item, index) => mediaItem(item, meta.style === "discover.ranked" ? index + 1 : 0));
     return { id, title: meta.title, style: meta.style, lazy: false, items, moreAction: categoryAction(meta) };
   } catch (error) {

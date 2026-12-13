@@ -919,3 +919,12 @@ test('TwiIdol can open page two directly and does not cache a forbidden response
   assert.equal(page.hasMore,false);
   assert.equal(page.items[0].id,'user:n24');
 });
+test('TwiIdol expanded people shelf contains all 50 users instead of the three-user preview', async () => {
+  const c = load('twiidol-mini-library.js');
+  const items = Array.from({length:50}, (_, i) => ({userId:String(i+1), userName:'sample'+i}));
+  c.Widget.http.get = async url => ({data: url.includes('/api/users/popular') ? {items} : {popularUsers:items.slice(0,3)}});
+  const shelf = await c.getHomeSection({sectionId:'popular-users'});
+  assert.equal(shelf.items.length,50);
+  assert.equal(shelf.style,'discover.annualCategories');
+  assert.equal(shelf.items[49].action.pageId,'user:sample49');
+});
