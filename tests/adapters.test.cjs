@@ -1307,3 +1307,20 @@ test('PB365 can read async text and render a missing listing inside DreamBy', as
   assert.equal((await c.getHome({})).hero.length, 1);
   assert.equal(calls, 1);
 });
+
+test('YesPorn retains complete shelves and waits for media matching this detail page', async () => {
+  const c = load('yesporn-mini-library.js');
+  c.loadItems = async () => Array.from({length:24}, (_,i) => ({id:String(i)}));
+  assert.equal((await c.getHome({})).sections[0].items.length, 24);
+  assert.equal((await c.getHomeSection({sectionId:'viewed'})).items.length, 24);
+  const itemId = 'https://cn.yesporn.ws/video/12345/item/';
+  let request;
+  c.Widget.browser = {fetch: async (url, options) => {
+    request = {url,options};
+    return {media:['https://example.test/12345/preview.mp4','https://example.test/123456/file.mp4','https://example.test/12345/file.mp4']};
+  }};
+  const result = await c.resolvePlayback({itemId});
+  assert.equal(request.url, itemId);
+  assert.ok(request.options.captureMedia && request.options.timeout >= 20);
+  assert.equal(result.url, 'https://example.test/12345/file.mp4');
+});

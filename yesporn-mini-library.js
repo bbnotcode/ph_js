@@ -7,7 +7,7 @@ const YP_LIST_BLOCK = 'list_videos_most_recent_videos';
 const YP_PAGE_SIZE = 20;
 
 const WidgetMetadata = {
-  id: 'yesporn-mini-library', name: 'YesPorn-Alan', title: 'YesPorn-Alan', version: '1.0.3',
+  id: 'yesporn-mini-library', name: 'YesPorn-Alan', title: 'YesPorn-Alan', version: '1.0.4',
   author: 'Alan huang', logo: YP_LOGO, icon: YP_LOGO, site: YP_BASE,
   description: 'YesPorn 自定义媒体库，支持最新、排行、频道、分类、搜索、详情、多清晰度和原生 MP4 播放。'
 };
@@ -37,7 +37,7 @@ function getManifest() {
 async function getHome(ctx) {
   const input = normalizeContext(ctx);
   let latest = [];
-  try { latest = (await loadItems(input, YP_SECTIONS[0], 1)).slice(0, 20); } catch (_) { latest = []; }
+  try { latest = await loadItems(input, YP_SECTIONS[0], 1); } catch (_) { latest = []; }
   return {
     pageType: 'home', id: 'yesporn-home', title: 'YesPorn-Alan', heroAspectRatio: '16:9', hero: latest.slice(0, 6),
     sections: YP_SECTIONS.map(function (section, index) {
@@ -52,7 +52,7 @@ async function getHomeSection(ctx) {
   const input = normalizeContext(ctx);
   const section = findSection(value(input, 'sectionId') || value(input, 'id')) || YP_SECTIONS[0];
   try {
-    let items = (await loadItems(input, section, 1)).slice(0, 20);
+    let items = await loadItems(input, section, 1);
     if (section.style === 'discover.ranked') items = items.map(withRank);
     return { id: section.id, title: section.title, style: section.style, lazy: false, items: items, moreAction: categoryAction(section) };
   } catch (error) {
@@ -105,10 +105,12 @@ async function resolvePlayback(ctx) {
   const expectedId = videoNumericId(url);
   let result, candidates = [], lastError = '';
   for (let attempt = 0; attempt < 2 && !candidates.length; attempt += 1) {
-    const playerURL = url + (url.indexOf('?') >= 0 ? '&' : '?') + '_dreamby=' + Date.now() + '-' + attempt;
+    const playerURL = attempt === 0 ? url : url + (url.indexOf('?') >= 0 ? '&' : '?') + '_dreamby=' + Date.now();
     try {
       result = await Widget.browser.fetch(playerURL, {
-        visible: false, timeout: 12, timeoutSeconds: 12, waitAfterLoad: attempt === 0 ? 7 : 4, headers: requestHeaders(url)
+        visible: false, timeout: 25, timeoutSeconds: 25, waitAfterLoad: 3,
+        captureRequests: true, captureMedia: true, waitForMediaSource: true,
+        waitForAny: true, headers: requestHeaders(url)
       });
       candidates = browserMediaCandidates(result, expectedId);
     } catch (error) {
@@ -245,7 +247,7 @@ function queryURL(root, params) { const parts = []; Object.keys(params || {}).fo
 
 async function fetchText(ctx, url) { return (await fetchPage(ctx, url)).html; }
 async function fetchPage(ctx, url) {
-  const headers = requestHeaders(url), response = await httpGet(url, headers), body = unwrap(response);
+  const headers = requestHeaders(url), response = await httpGet(url, headers), body = response && typeof response.text === 'function' ? await response.text() : unwrap(response);
   if (!body || /Just a moment|cf-mitigated|Cloudflare Ray ID/i.test(body)) throw new Error('页面请求失败或遇到 Cloudflare 验证: ' + url);
   return { html: body, cookie: responseCookies(response) };
 }
