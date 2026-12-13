@@ -8,7 +8,7 @@ const WidgetMetadata = {
   id: 'madou8-domestic-mini-library',
   name: '麻豆视频·国产-Alan',
   title: '麻豆视频·国产-Alan',
-  version: '1.2.4',
+  version: '1.2.5',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: MADOU8_DEFAULT_BASE,
@@ -149,22 +149,19 @@ async function resolvePlayback(ctx) {
   try {
     chosen = await chooseStream(ctx, lines, requestedHeight, url);
   } catch (error) {
-    // A single CDN line can return a partial or temporary error response.
-    // Retry once at play time only, after exhausting the actual alternatives.
+    // Keep one retry only if this gateway has no configured alternative.
     if (lines.length !== 1 || !lines[0] || !/^https?:\/\//i.test(String(lines[0].url || ''))) throw error;
-    try {
-      chosen = await chooseStream(ctx, lines, requestedHeight, url);
-    } catch (retryError) {
-      const origin = String(contextValue(ctx, 'rouBackupOrigin')).trim().replace(/\/+$/, '');
-      const match = /^https:\/\/rou666\.net\/api\/hls\/([A-Za-z0-9_-]{12,80})(?:[?#].*)?$/i.exec(lines[0].url);
-      if (!match || !/^https:\/\/[a-z0-9.-]+$/i.test(origin)) throw retryError;
+    const origin = String(contextValue(ctx, 'rouBackupOrigin')).trim().replace(/\/+$/, '');
+    const match = /^https:\/\/rou666\.net\/api\/hls\/([A-Za-z0-9_-]{12,80})(?:[?#].*)?$/i.exec(lines[0].url);
+    if (match && /^https:\/\/[a-z0-9.-]+$/i.test(origin)) {
       const backup = origin + '/hls/' + match[1] + '/index.m3u8';
-      const response = await httpGet(backup, { headers: { Accept: 'application/vnd.apple.mpegurl,*/*' } });
+      const response = await httpGet(backup, { timeout: 10, timeoutSeconds: 10, headers: { Accept: 'application/vnd.apple.mpegurl,*/*' } });
       const body = await unwrapResponse(response);
       if (Number(response && (response.statusCode || response.status)) >= 400 ||
-          !/^\s*#EXTM3U/i.test(body) || !/#EXTINF:/i.test(body)) throw retryError;
+          !/^\s*#EXTM3U/i.test(body) || !/#EXTINF:/i.test(body)) throw error;
       return { url: backup, container: 'm3u8', headers: {}, startPositionSeconds: 0, isLive: false, streamKind: 'vod' };
     }
+    chosen = await chooseStream(ctx, lines, requestedHeight, url);
   }
   if (!chosen || !chosen.url) throw new Error('播放解析失败：流接口未返回可播放的 M3U8');
   return { url: chosen.url, container: 'm3u8', headers: playbackHeaders(ctx, url), startPositionSeconds: 0, isLive: false, streamKind: 'vod' };
@@ -242,7 +239,11 @@ async function chooseStream(ctx, playlist, requestedHeight, detailUrl) {
 }
 
 async function fetchHlsText(ctx, url, detailUrl, resolved) {
-  const response = await httpGet(url, { headers: playbackHeaders(ctx, detailUrl) });
+  const options = { headers: playbackHeaders(ctx, detailUrl) };
+  if (/^https:\/\/rou666\.net\/api\/hls\//i.test(url)) {
+    options.timeout = options.timeoutSeconds = 5;
+  }
+  const response = await httpGet(url, options);
   const status = Number(response && (response.statusCode || response.status));
   const body = await unwrapResponse(response);
   if (status >= 400 || !/^\s*#EXTM3U/i.test(body)) throw new Error('HLS 清单无效');

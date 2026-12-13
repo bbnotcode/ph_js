@@ -1246,3 +1246,17 @@ test('Madou backup is opt-in, direct first, limited to the original gateway and 
   await assert.rejects(c.resolvePlayback(ctx));
   assert.equal(calls, 1);
 });
+
+test('Madou limits direct checks when a single gateway has a configured alternative', async () => {
+  const c = load('madou8-domestic-mini-library.js');
+  const ctx = { itemId:'https://madou8.pw/video/vid/101', videoUid:'sample', rouBackupOrigin:'https://example.test' };
+  c.fetchStreamInfo = async () => ({playlist:[{url:'https://rou666.net/api/hls/abcde12345678'}]});
+  const timeouts = [];
+  c.Widget.http.get = async (url, opts) => {
+    timeouts.push(opts.timeoutSeconds);
+    if (url.includes('rou666.net')) throw Error('timeout');
+    return {data: media};
+  };
+  await c.resolvePlayback(ctx);
+  assert.deepEqual(timeouts, [5, 10]);
+});
