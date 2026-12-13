@@ -852,7 +852,7 @@ test('JAVGG uses observed luluvdoo headers and does not invent headers for other
 test('JAVGG current release keeps imported identity, parameters and the historical restoration record', () => {
   const c = load('javgg-mini-library.js');
   assert.equal(c.getManifest().id, 'javgg-mini-library');
-  assert.equal(c.getManifest().version, '1.0.11');
+  assert.equal(c.getManifest().version, '1.0.12');
   assert.deepEqual(plain(c.getManifest().parameters.map(x => x.name)), ['baseUrl','manualQuality']);
   assert.equal(c.getManifest().parameters.find(x => x.name === 'manualQuality').defaultValue, false);
   assert.equal(restoration.supersededFiles['javgg-mini-library.js'].replacementVersion, '1.0.4');
@@ -1505,4 +1505,22 @@ test('ASMRLIB gives slow line selection a separate bounded request before the vi
   c.Widget.http.get = async (url,opts) => {timeout = opts.timeout; return {data:'ok',headers:{}};};
   await assert.rejects(c.asmrLineCookie('abyss','https://asmrlib.com/'),/line-selection-cookie/);
   assert.equal(timeout,9);
+});
+
+test('JAVGG shows full 112/40 shelves and defaults to vidara while keeping explicit server IDs', async () => {
+  const c = load('javgg-mini-library.js');
+  c.fetchText = async () => javggListHTML(Array.from({length:112}, (_,i) => 'latest-'+i));
+  c.fetchSectionText = async () => javggListHTML(Array.from({length:40}, (_,i) => 'today-'+i));
+  assert.equal((await c.getHome({})).sections[1].items.length, 112);
+  assert.equal((await c.getHomeSection({sectionId:'popular-today'})).items.length, 40);
+  const pair = c.parsePlayers(javggDetail(['f4scom','vidara']));
+  const groups = c.serverGroups('https://javgg.net/jav/test/', 'Test', pair);
+  assert.deepEqual(plain(groups.map(g=>g.title)), ['vidara 线路','f4scom 线路']);
+  assert.equal(pair[0].lineId,'1');
+  const visited = [];
+  c.fetchPlaybackText = async () => javggDetail(['f4scom','vidara']);
+  c.resolvePlayerMedia = async (ctx,url) => { visited.push(new URL(url).hostname); return {url:'https://cdn.test/sample.mp4'}; };
+  await c.resolvePlayback({detailUrl:'https://javgg.net/jav/test/'});
+  await c.resolvePlayback(groups[1].versions[0].action);
+  assert.deepEqual(visited,['player2.test','player1.test']);
 });

@@ -11,7 +11,7 @@ const WidgetMetadata = {
   id: 'javgg-mini-library',
   name: 'JAVGG-Alan',
   title: 'JAVGG-Alan',
-  version: '1.0.11',
+  version: '1.0.12',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: JAVGG_DEFAULT_BASE,
@@ -71,7 +71,7 @@ async function getHome(rawCtx) {
   const ctx = normalizeContext(rawCtx);
   let immediate = [];
   try {
-    immediate = parseCards(ctx, await fetchText(ctx, sectionURL(ctx, JAVGG_SECTIONS[0], 1))).slice(0, 18);
+    immediate = parseCards(ctx, await fetchText(ctx, sectionURL(ctx, JAVGG_SECTIONS[0], 1)));
   } catch (error) {
     immediate = [diagnosticItem('首页加载失败', error)];
   }
@@ -98,7 +98,7 @@ async function getHomeSection(rawCtx) {
   const section = findSection(firstNonEmpty(ctx.sectionId, ctx.id, ctx.pageId)) || JAVGG_SECTIONS[0];
   try {
     const html = await fetchSectionText(ctx, section, 1);
-    const items = parseSectionCards(ctx, html).slice(0, 18);
+    const items = parseSectionCards(ctx, html);
     const loadedSection = Object.assign({}, section, { title: trendingTitle(section.title, html) });
     return sectionResult(loadedSection, items.length ? items : [diagnosticItem(section.title + '暂无内容')]);
   } catch (error) {
@@ -238,8 +238,16 @@ function manualQualityEnabled(ctx) {
   return value === true || value === 'true' || value === 1 || value === '1';
 }
 
+// Preserve all source IDs and explicit selections. Only change the automatic
+// order for the pair observed on the current site.
+function automaticPlayers(players) {
+  if (players.length !== 2 || normalizePlayerLine(players[0].line) !== 'f4scom' ||
+      normalizePlayerLine(players[1].line) !== 'vidara') return players;
+  return [players[1], players[0]];
+}
+
 function serverGroups(detailUrl, title, players) {
-  return players.map(function (player) {
+  return automaticPlayers(players).map(function (player) {
     const group = qualityGroup(detailUrl, title, player, [{ name: '自动画质', height: 0 }]);
     group.versions[0].subtitle = '播放时解析最高可用画质';
     return group;
@@ -958,7 +966,7 @@ async function resolvePlaybackWithinBudget(rawCtx) {
     if (!playerUrl && !manualQualityEnabled(ctx) && players.length) {
       const preferred = players.filter(function (player) {
         return normalizePlayerLine(player.line) === 'streamwish';
-      })[0] || players[0];
+      })[0] || automaticPlayers(players)[0];
       playerUrl = preferred.url;
       line = preferred.line;
     }
