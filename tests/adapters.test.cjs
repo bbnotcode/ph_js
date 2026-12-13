@@ -244,14 +244,12 @@ assert.equal(restoration.cutoff, '2026-10-03T00:00:00+08:00');
 assert.match(restoration.baselineCommit, /^[0-9a-f]{40}$/);
 const restoredIds = {
   'missav-mini-library.js': 'missav-mini-library',
-  'sexbjcam-mini-library.js': 'sexbjcam-mini-library',
   'asmrlib-mini-library.js': 'asmrlib',
   'madou8-mini-library 5.js': 'madou8-mini-library',
   'missav-mini-library-CloudFlare.js': 'missav-mini-library',
 };
 assert.deepEqual(Object.keys(restoration.files).sort(), Object.keys(restoredIds).sort());
 const metadataVersions = {
-  'sexbjcam-mini-library.js': '1.1.10',
   'asmrlib-mini-library.js': '1.2.3',
   'madou8-mini-library 5.js': '1.1.3',
 };
@@ -1358,4 +1356,40 @@ test('HSEX keeps 24 latest items and refreshes the original detail URL without q
   await c.loadDetail({}, '123');
   assert.equal(request.url, 'https://hsex.icu/video-123.htm');
   assert.equal(request.headers['Cache-Control'], 'no-cache');
+});
+
+test('sexbjcam-mini-library preserves its public DreamBy contract after the snapshot release', () => {
+  const c = load('sexbjcam-mini-library.js');
+  const manifest = c.getManifest();
+  assert.equal(manifest.id, 'sexbjcam-mini-library');
+  assert.equal(manifest.version, '1.1.11');
+  assert.ok(manifest.name && manifest.title);
+  assert.equal(manifest.aggregation.search, true);
+  for (const entry of ['getHome','getHomeSection','getCategory','getDetail','getResourceVersions','resolvePlayback','search']) {
+    assert.equal(typeof c[entry], 'function', entry);
+  }
+});
+test('SexBJCam does not truncate shelves or discard ten new videos on later pages', async () => {
+  const c = load('sexbjcam-mini-library.js');
+  const items = Array.from({length:40}, (_,i) => ({id:'item-'+i}));
+  c.loadSectionItems = async () => items;
+  c.fetchText = async () => 'page';
+  c.parseListHtml = () => items;
+  assert.equal((await c.getHome({})).sections[0].items.length, 40);
+  assert.equal((await c.getHomeSection({sectionId:'latest'})).items.length, 40);
+  for (const page of [2,3]) {
+    const result = await c.getCategory({pageId:'latest', page});
+    assert.deepEqual(plain(result.items), items);
+    assert.deepEqual(plain((await c.search({keyword:'sample',page})).items), items);
+  }
+});
+
+test('SexBJCam reads the captured playlist from a rendered player with no static media tag', async () => {
+  const c = load('sexbjcam-mini-library.js');
+  const master = 'https://example.test/master.m3u8';
+  c.Widget.browser = {fetch: async (url, options) => {
+    assert.ok(options.captureMedia && options.captureRequests);
+    return {html:'<div>player</div>',mediaRequests:[{url:master}]};
+  }};
+  assert.equal(await c.fetchPlayerText({}, 'https://example.test/embed/123'), master);
 });

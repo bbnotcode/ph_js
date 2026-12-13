@@ -9,7 +9,7 @@ const WidgetMetadata = {
   id: 'sexbjcam-mini-library',
   name: 'SexBJCam-Alan',
   title: 'SexBJCam-Alan',
-  version: '1.1.10',
+  version: '1.1.11',
   author: 'Alan huang',
   logo: SEXBJCAM_LOGO,
   icon: SEXBJCAM_LOGO,
@@ -58,7 +58,7 @@ function getManifest() {
 async function getHome(rawCtx) {
   const ctx = normalizeContext(rawCtx);
   let immediate = [];
-  try { immediate = (await loadSectionItems(ctx, SEXBJCAM_SECTIONS[0], 1)).slice(0, 20); } catch (_) {}
+  try { immediate = (await loadSectionItems(ctx, SEXBJCAM_SECTIONS[0], 1)); } catch (_) {}
   return {
     pageType: 'home',
     id: 'sexbjcam-home',
@@ -86,7 +86,7 @@ async function getHomeSection(rawCtx) {
     return {
       id: section.id, title: section.title, style: section.style, lazy: false,
       moreAction: categoryAction(section),
-      items: (await loadSectionItems(ctx, section, 1)).slice(0, 20)
+      items: (await loadSectionItems(ctx, section, 1))
     };
   } catch (error) {
     return {
@@ -101,8 +101,7 @@ async function getCategory(rawCtx) {
   const section = findSection(contextValue(ctx, 'pageId') || contextValue(ctx, 'id')) || SEXBJCAM_SECTIONS[0];
   const page = positiveInt(pageValue(ctx), 1);
   const html = await fetchText(ctx, categoryURL(ctx, section, page), requestHeaders(ctx, baseURL(ctx) + '/'));
-  const parsedItems = parseListHtml(ctx, html);
-  const items = page > 1 && parsedItems.length >= 30 ? parsedItems.slice(10) : parsedItems;
+  const items = parseListHtml(ctx, html);
   return {
     pageType: 'category', id: section.id, title: section.title,
     style: 'media.posterGrid', itemAspectRatio: '16:9',
@@ -210,8 +209,7 @@ async function search(rawCtx) {
   let url = baseURL(ctx) + '/?s=' + encodeURIComponent(query);
   if (page > 1) url = baseURL(ctx) + '/page/' + page + '/?s=' + encodeURIComponent(query);
   const html = await fetchText(ctx, url, requestHeaders(ctx, baseURL(ctx) + '/'));
-  const parsedItems = parseListHtml(ctx, html);
-  const items = page > 1 && parsedItems.length >= 30 ? parsedItems.slice(10) : parsedItems;
+  const items = parseListHtml(ctx, html);
   return {
     pageType: 'search', title: '搜索：' + query, keyword: query,
     style: 'media.posterGrid', itemAspectRatio: '16:9',
@@ -311,7 +309,7 @@ async function loadQualityVersions(ctx, detailURL, title, embedURL) {
   let lastError = null;
   let manifestResolved = false;
   let headers = { Referer: embedURL, Origin: urlOrigin(embedURL), 'User-Agent': SEXBJCAM_UA };
-  for (let attempt = 0; attempt < 3 && !variants.length; attempt += 1) {
+  for (let attempt = 0; attempt < 2 && !variants.length && !manifestResolved; attempt += 1) {
     try {
       const playerHTML = await fetchPlayerText(ctx, embedURL);
       const masterURL = extractMediaURL(playerHTML, embedURL);
@@ -521,16 +519,18 @@ async function fetchPlayerText(ctx, url) {
     try {
       const result = await widget.browser.fetch(cacheBustedURL(url), {
         visible: false,
-        timeout: 60,
+        timeout: 14,
+        captureMedia: true,
+        captureRequests: true,
         waitAfterLoad: 3,
         waitForAny: true,
         waitForMediaSource: true,
         headers: freshHeaders
       });
+      const mediaURL = mediaURLFromBrowserResult(result);
+      if (mediaURL && extractMediaURL(mediaURL, url)) return mediaURL;
       const browserText = unwrapText(result);
       if (browserText && extractMediaURL(browserText, url)) return browserText;
-      const mediaURL = mediaURLFromBrowserResult(result);
-      if (mediaURL) return mediaURL;
     } catch (_) {}
   }
   let normalError = null;
@@ -550,7 +550,7 @@ async function fetchSignedManifestText(ctx, url, headers) {
     try {
       const result = await widget.browser.fetch(url, {
         visible: false,
-        timeout: 30,
+        timeout: 10,
         waitAfterLoad: 1,
         waitForAny: true,
         headers: headers

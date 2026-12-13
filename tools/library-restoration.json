@@ -6,10 +6,6 @@
       "version": "1.0.7",
       "sha256": "f7f0d3492fdc83f13363cc2e26991f4fd3452c53bae5436ffd6648d6334b188e"
     },
-    "sexbjcam-mini-library.js": {
-      "version": "1.1.7",
-      "sha256": "034d60b44eac74e044aa73b244a10004b91a1a28669deb7022a006fc81a4ed31"
-    },
     "asmrlib-mini-library.js": {
       "version": "1.2.0",
       "sha256": "2cb404dbbab67626d762248dbe050ab7e534ea68278ff745c5d304b6a487faa0"
@@ -53,6 +49,12 @@
       "sha256": "20f5cc483a756e52a7eab4d306a978c8b1d1bf04c75a3d3584c68a1915d15ce6",
       "replacementVersion": "1.5.13",
       "reason": "Keep all cards and isolate missing MissAV homepage sections."
+    },
+    "sexbjcam-mini-library.js": {
+      "version": "1.1.7",
+      "sha256": "034d60b44eac74e044aa73b244a10004b91a1a28669deb7022a006fc81a4ed31",
+      "replacementVersion": "1.1.11",
+      "reason": "Keep complete category and search pages instead of dropping ten actual videos."
     }
   }
 }
