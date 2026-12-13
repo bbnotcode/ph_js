@@ -1059,3 +1059,29 @@ test('EPORNER home uses 24 live results and unavailable videos report their actu
   assert.equal((await c.getCategory({pageId:'latest-4k'})).hasMore, true);
   await assert.rejects(c.getSignedSources(videos[0].id), /已下架/);
 });
+
+test('Stripchat only uses a configured backup after failure and does not forward site headers', async () => {
+  const c = load('forward.stripchat.dreamby-mini-library.js');
+  const origin = 'https://example.workers.dev';
+  const ctx = { itemId: 'sc|123|sample|girls', versionId: 'scv:123:grow-live:480p', config: { liveBackupOrigin: origin } };
+  const calls = [];
+  c.httpGet = async (url, headers) => {
+    assert.deepEqual(plain(headers), {});
+    calls.push(url);
+    return url.endsWith('index.json') ? { variants: [960,480].map(height => ({
+      url: origin + '/play/123/' + height + 'p.m3u8', height, name: height + 'p'
+    })) } : '#EXTM3U\n#EXTINF:2,\nseg.ts';
+  };
+  c.resolveDirectPlayback = async () => ({ url: 'direct' });
+  assert.equal((await c.resolvePlayback(ctx)).url, 'direct');
+  assert.equal(calls.length, 0);
+  c.resolveDirectPlayback = async () => { throw Error('HTTP 404'); };
+  await assert.rejects(c.resolvePlayback({itemId:ctx.itemId}), /404/);
+  assert.equal(calls.length, 0);
+  const result = await c.resolvePlayback(JSON.stringify(ctx));
+  assert.deepEqual(plain(result.headers), {});
+  assert.equal(result.url, origin + '/play/123/480p.m3u8');
+  assert.equal(result.isLive, true);
+  c.httpGet = async () => ({ variants:[{url:'https://elsewhere.invalid/test.m3u8'}] });
+  await assert.rejects(c.resolvePlayback(ctx), /没有可用/);
+});

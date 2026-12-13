@@ -116,7 +116,7 @@ const WidgetMetadata = {
   id: "forward.stripchat",
   name: "Stripchat 直播-Alan",
   title: "Stripchat 直播-Alan",
-  version: "5.3.1",
+  version: "5.3.2",
   author: "Alan huang",
   site: SITE_URL,
   logo: FALLBACK_IMAGE,
@@ -1299,7 +1299,7 @@ function buildVersion(modelId, itemId, candidate, index, config) {
     container: "m3u8",
     sourceName: "Stripchat",
     default: index === 0,
-    headers: hlsHeaders(config),
+    headers: candidate.lineId === "backup" || config.hasBackup ? {} : hlsHeaders(config),
     action: {
       type: "play",
       itemId,
@@ -1331,13 +1331,20 @@ async function getResourceVersions(ctx) {
   ref = await ensureReference(ref, config);
   if (!ref.modelId) return { itemId: rawItem, groups: [] };
 
-  const resolved = await discoverLiveCandidates(ref, config);
+  let resolved;
+  try {
+    resolved = await discoverLiveCandidates(ref, config);
+  } catch (error) {
+    const origin = backupOrigin(parsed);
+    if (!origin) throw error;
+    resolved = await backupCandidates(ref, origin);
+  }
   const versions = resolved.candidates.map((candidate, index) => buildVersion(
     ref.modelId,
     rawItem || `sc|${encodePart(ref.modelId)}|${encodePart(ref.username)}|${encodePart(ref.tag)}`,
     candidate,
     index,
-    config
+    { ...config, hasBackup: !!backupOrigin(parsed) }
   ));
   if (!versions.length) {
     throw new Error("资源阶段[master]：没有发现可用的 Stripchat HLS 画质");
@@ -1353,7 +1360,51 @@ function directHLSURL(value) {
   return /^https?:\/\/[^\s]+(?:\.m3u8|m3u8)(?:[?#].*)?$/i.test(text) ? text : "";
 }
 
+function backupOrigin(ctx) {
+  const origin = String(contextValue(ctx, ["liveBackupOrigin"], "")).trim().replace(/\/+$/, "");
+  return /^https:\/\/(?:[a-z0-9-]+\.)+workers\.dev$/i.test(origin) ? origin : "";
+}
+
+async function backupCandidates(ref, origin) {
+  const id = String(ref.modelId || "");
+  if (!origin || !/^\d+$/.test(id)) throw new Error("缺少有效的备用线路或直播编号");
+  const prefix = origin + "/play/" + id + "/";
+  const index = await httpGet(prefix + "index.json", {}, 8);
+  if (!index || !Array.isArray(index.variants)) throw new Error("备用线路未返回直播画质");
+  const candidates = [];
+  for (const variant of index.variants) {
+    const url = String(variant.url || "");
+    if (!url.startsWith(prefix) || !/^[a-z0-9_-]+\.m3u8$/i.test(url.slice(prefix.length))) continue;
+    const info = qualityInfo(variant.name, variant.height, variant.bandwidth);
+    candidates.push({ url, qualityId: info.id, qualityLabel: info.label, height: info.height,
+      bandwidth: info.bandwidth, lineId: "backup", lineTitle: "自定义备用线路" });
+  }
+  if (!candidates.length) throw new Error("备用线路没有可用的公开直播流");
+  return { candidates: dedupeQualityCandidates(candidates) };
+}
+
 async function resolvePlayback(ctx) {
+  const parsed = parseContext(ctx);
+  const origin = backupOrigin(parsed);
+  if (!origin) return resolveDirectPlayback(parsed);
+  const version = parseVersionId(contextValue(parsed, ["versionId", "resourceId"], ""));
+  if (version.lineId !== "backup") {
+    try { return await resolveDirectPlayback(parsed); }
+    catch (_) { /* Only the user-configured backup is eligible after direct playback fails. */ }
+  }
+  const ref = parseItemRef(contextValue(parsed, ["itemId", "videoId", "id", "path"], ""));
+  if (!ref.modelId) ref.modelId = version.modelId;
+  const { candidates } = await backupCandidates(ref, origin);
+  const quality = version.qualityId || contextValue(parsed, ["qualityId", "quality"], "");
+  const selected = candidates.find(c => c.qualityId === quality) || candidates[0];
+  const text = await httpGet(selected.url, {}, 8);
+  if (!isLiveMediaPlaylist(text) || /#EXT-X-ENDLIST|#EXT-X-MOUFLON:URI/i.test(text)) {
+    throw new Error("备用线路没有返回原生播放器可用的直播清单");
+  }
+  return { url: selected.url, headers: {}, container: "m3u8", isLive: true, streamKind: "live", startPositionSeconds: 0 };
+}
+
+async function resolveDirectPlayback(ctx) {
   const parsed = parseContext(ctx);
   const rawItem = contextValue(parsed, ["itemId", "videoId", "id", "path"], "");
   const rawVersion = contextValue(parsed, ["versionId", "resourceId", "qualityId", "quality"], "");
@@ -1437,6 +1488,13 @@ function getManifest() {
       resourceMatching: false,
     },
     parameters: [
+      {
+        name: "liveBackupOrigin",
+        title: "直播备用地址",
+        type: "input",
+        required: false,
+        description: "可选。直连失败时使用个人 HTTPS workers.dev 地址，仅发送公开直播编号。留空关闭。",
+      },
       {
         name: "cookie",
         title: "Stripchat Cookie",
