@@ -9,7 +9,7 @@ const WidgetMetadata = {
   id: 'kbjfan-mini-library',
   name: 'KBJFan-Alan',
   title: 'KBJFan-Alan',
-  version: '1.0.3',
+  version: '1.0.4',
   author: 'Alan huang',
   logo: KBJFAN_LOGO,
   icon: KBJFAN_LOGO,
@@ -59,7 +59,21 @@ function getManifest() {
   };
 }
 
+function kbjObject(value) {
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); } catch (_) { return {}; }
+  }
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function kbjContext(input) {
+  const ctx = kbjObject(input);
+  return Object.assign({}, kbjObject(ctx.settings), kbjObject(ctx.config), kbjObject(ctx.parameters),
+    kbjObject(ctx.params), kbjObject(ctx.pageInfo), kbjObject(ctx.pagination), kbjObject(ctx.action), ctx);
+}
+
 async function getHome(ctx) {
+  ctx = kbjContext(ctx);
   let hero = [];
   try {
     hero = (await loadSectionItems(ctx, KBJFAN_SECTIONS[0], 1)).slice(0, 8);
@@ -87,6 +101,7 @@ async function getHome(ctx) {
 }
 
 async function getHomeSection(ctx) {
+  ctx = kbjContext(ctx);
   const section = findSection(ctx && (ctx.sectionId || ctx.id)) || KBJFAN_SECTIONS[0];
   try {
     return {
@@ -110,6 +125,7 @@ async function getHomeSection(ctx) {
 }
 
 async function getCategory(ctx) {
+  ctx = kbjContext(ctx);
   const section = findSection(ctx && (ctx.pageId || ctx.id || ctx.category || ctx.genreId)) || KBJFAN_SECTIONS[0];
   const page = positiveInt(contextValue(ctx, 'page'), 1);
   const html = await fetchText(ctx, categoryURL(ctx, section, page));
@@ -126,6 +142,7 @@ async function getCategory(ctx) {
 }
 
 async function getDetail(ctx) {
+  ctx = kbjContext(ctx);
   const detailURL = detailURLFromContext(ctx);
   if (!detailURL) throw new Error('KBJFan 详情参数无效');
   const html = await fetchText(ctx, detailURL);
@@ -149,6 +166,7 @@ async function getDetail(ctx) {
 }
 
 async function getResourceVersions(ctx) {
+  ctx = kbjContext(ctx);
   const detailURL = detailURLFromContext(ctx);
   if (!detailURL) return [];
   let videoURL = directMediaURLFromContext(ctx);
@@ -163,6 +181,7 @@ async function getResourceVersions(ctx) {
 }
 
 async function resolvePlayback(ctx) {
+  ctx = kbjContext(ctx);
   let detailURL = detailURLFromContext(ctx);
   let videoURL = directMediaURLFromContext(ctx);
   if (!videoURL && detailURL) {
@@ -182,6 +201,7 @@ async function resolvePlayback(ctx) {
 }
 
 async function search(ctx) {
+  ctx = kbjContext(ctx);
   const query = cleanText(contextValue(ctx, 'query') || contextValue(ctx, 'keyword') || contextValue(ctx, 'text'));
   const page = positiveInt(contextValue(ctx, 'page'), 1);
   if (!query) return { pageType: 'search', title: '搜索结果', keyword: '', page: page, hasMore: false, items: [] };
@@ -285,9 +305,18 @@ async function loadSectionItems(ctx, section, page) {
 
 async function fetchText(ctx, url) {
   const response = await Widget.http.get(url, { headers: requestHeaders(ctx, url) });
-  const data = response && (response.data || response.body || response.text);
-  if (!data) throw new Error('请求失败: ' + url);
-  return String(data);
+  const status = Number(response && (response.statusCode || response.status));
+  if (status >= 400) throw new Error('KBJFan HTTP ' + status);
+  if (response) {
+    for (const value of [response, response.data, response.body, response.text]) {
+      if (typeof value === 'string' && value.trim()) return value;
+    }
+    if (typeof response.text === 'function') {
+      const body = await response.text();
+      if (typeof body === 'string' && body.trim()) return body;
+    }
+  }
+  throw new Error('KBJFan 未返回网页内容');
 }
 
 function requestHeaders(ctx, referer) {

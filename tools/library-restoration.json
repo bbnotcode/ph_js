@@ -18,10 +18,6 @@
       "version": "1.1.0",
       "sha256": "7ea8fc7aec7352e470fc0019f509723dce4e8c5f1a1f05d4ab692bca8f3bb488"
     },
-    "kbjfan-mini-library.js": {
-      "version": "1.0.0",
-      "sha256": "761d79a9a4e96ced1484bede83d123dc6cc9af5cc94f13fdc49bc26f84b810e1"
-    },
     "missav-mini-library-CloudFlare.js": {
       "version": "1.0.7",
       "sha256": "0b3b348c0efcecdfb091a7822c265812faaf9d59d4cf70c04cb6d7caa60b9cc4"
@@ -47,6 +43,12 @@
       "sha256": "04646ae4b033e37719291cb196bcecb11b9c0917d065eb29b97cf4e15c9ddc8f",
       "replacementVersion": "1.0.3",
       "reason": "Resolve the current player source instead of sending login redirects to the media player."
+    },
+    "kbjfan-mini-library.js": {
+      "version": "1.0.0",
+      "sha256": "761d79a9a4e96ced1484bede83d123dc6cc9af5cc94f13fdc49bc26f84b810e1",
+      "replacementVersion": "1.0.4",
+      "reason": "Normalize JSON contexts and read asynchronous HTTP bodies without changing media selection."
     }
   }
 }

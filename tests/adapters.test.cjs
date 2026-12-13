@@ -247,7 +247,6 @@ const restoredIds = {
   'sexbjcam-mini-library.js': 'sexbjcam-mini-library',
   'asmrlib-mini-library.js': 'asmrlib',
   'madou8-mini-library 5.js': 'madou8-mini-library',
-  'kbjfan-mini-library.js': 'kbjfan-mini-library',
   'missav-mini-library-CloudFlare.js': 'missav-mini-library',
   'missav-mini-library-download-working.js': 'missav-mini-library',
   'missav-mini-library-download-working 6.js': 'missav-mini-library'
@@ -257,7 +256,6 @@ const metadataVersions = {
   'sexbjcam-mini-library.js': '1.1.10',
   'asmrlib-mini-library.js': '1.2.3',
   'madou8-mini-library 5.js': '1.1.3',
-  'kbjfan-mini-library.js': '1.0.3',
   'missav-mini-library-download-working.js': '1.5.12',
   'missav-mini-library-download-working 6.js': '1.5.12'
 };
@@ -272,7 +270,6 @@ for (const [file, original] of Object.entries(restoration.files)) {
         source = source.replaceAll(field + ": '" + name + "'", field + ": '" + name.slice(0, -5) + "'");
       }
       source = source.replace("version: '" + version + "'", "version: '" + original.version + "'");
-      if (file === 'kbjfan-mini-library.js') source = source.replace("author: 'Alan huang'", "author: 'EL'");
     }
     assert.equal(crypto.createHash('sha256').update(source).digest('hex'), original.sha256);
   });
@@ -317,13 +314,42 @@ test('ASMRLIB pre-task snapshot retains separate embedded player lines and their
   assert.deepEqual(plain(versions.map(x => c.asmrVersionPlayerURL(x.action))), ['https://bysetayico.com/e/sample', 'https://abyssplayer.com/sample']);
   assert.equal(versions[0].default, true); assert.equal(versions[1].default, false);
 });
-test('KBJ pre-task snapshot object search retains the configured domain and page', async () => {
+test('KBJ object search retains the configured domain and page', async () => {
   const c = load('kbjfan-mini-library.js'); const requests = [];
   c.Widget.http.get = async url => { requests.push(url); return { data: '<html></html>' }; };
   const result = await c.search({ query: 'A&B #tag', page: 2, params: { baseURL: 'https://kbj.test' } });
   assert.deepEqual(requests, ['https://kbj.test/?s=A%26B%20%23tag&paged=2']);
   assert.equal(result.pageType, 'search'); assert.equal(result.page, 2);
 });
+test('KBJ JSON search and categories preserve page, special characters and site settings', async () => {
+  const c = load('kbjfan-mini-library.js');
+  const manifest = c.getManifest();
+  assert.equal(manifest.version, restoration.supersededFiles['kbjfan-mini-library.js'].replacementVersion);
+  assert.equal(manifest.id, 'kbjfan-mini-library');
+  const requests = [];
+  c.Widget.http.get = async url => {
+    requests.push(url);
+    return { text: async () => '<a rel="next" href="?paged=3">next</a>' };
+  };
+  const input = { keyword: 'A&B #tag', params: JSON.stringify({baseURL: 'https://kbj.test'}), pagination: {page: 2} };
+  const r = await c.search(JSON.stringify(input));
+  assert.equal(r.page, 2);
+  assert.equal(r.hasMore, true);
+  const category = await c.getCategory(JSON.stringify({...input, pageId: 'nude'}));
+  assert.equal(category.id, 'nude');
+  assert.deepEqual(requests, ['https://kbj.test/?s=A%26B%20%23tag&paged=2', 'https://kbj.test/koreanbjnude/page/2/']);
+  c.Widget.http.get = async () => ({status: 503, data: '<html/>'});
+  await assert.rejects(c.search(input), /HTTP 503/);
+});
+test('KBJ object and JSON input produce identical direct playback descriptions', async () => {
+  const c = load('kbjfan-mini-library.js');
+  const input = { itemId: 'https://kbj.test/item/', url: 'https://cdn.test/sample.mp4' };
+  const expected = await c.resolvePlayback(input);
+  assert.equal(expected.url, input.url);
+  assert.deepEqual(plain(await c.resolvePlayback(JSON.stringify(input))), plain(expected));
+  assert.deepEqual(plain(await c.resolvePlayback({action: input})), plain(expected));
+});
+
 function taoluPage(id, source) {
   return '<script>const video_id = "99"; const source = "https://cdn.test/other.mp4";</script>' +
     '<video data-src="https://cdn.test/snapshots/42.mp4"></video>' +
