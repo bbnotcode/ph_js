@@ -55,8 +55,8 @@
     "asmrlib-mini-library.js": {
       "version": "1.2.0",
       "sha256": "2cb404dbbab67626d762248dbe050ab7e534ea68278ff745c5d304b6a487faa0",
-      "replacementVersion": "1.2.6",
-      "reason": "Carry forward the installed AB/BI release and give line selection a separate network budget."
+      "replacementVersion": "1.2.7",
+      "reason": "Keep AB/BI, tolerate premature host timers and load matching tag previews."
     }
   }
 }

@@ -321,8 +321,8 @@ test('ASMRLIB exposes AB by default and BI as a selectable backup, retaining old
   assert.equal(c.asmrVersionPlayerURL({versionId: 'asmrlib-line://BI/' + encodeURIComponent('https://bysetayico.com/e/sample')}), 'https://bysetayico.com/e/sample');
   assert.equal(versions[1].default, false);
   assert.equal(c.asmrVersionPlayerURL({versionId:'asmrlib-page://post/' + post}), 'https://asmrlib.com/posts/' + post);
-  assert.equal(c.getManifest().version, '1.2.6');
-  assert.equal(restoration.supersededFiles['asmrlib-mini-library.js'].replacementVersion, '1.2.6');
+  assert.equal(c.getManifest().version, '1.2.7');
+  assert.equal(restoration.supersededFiles['asmrlib-mini-library.js'].replacementVersion, '1.2.7');
 });
 
 test('ASMRLIB reads capturedRequests and preserves the actual media request headers', async () => {
@@ -349,7 +349,7 @@ test('ASMRLIB nested JSON capture supports page-version-only playback', async ()
   assert.deepEqual(choices,['https://asmrlib.com/server/choose/abyss']);
 });
 test('ASMRLIB opens one visible capture directly even when hidden loading would hang', async () => {
-  const c = load('asmrlib-mini-library.js',{setTimeout:fn=>setTimeout(fn,10)}); const calls = [];
+  const c = load('asmrlib-mini-library.js',acceleratedTimers(1000)); const calls = [];
   stubAsmrLineChoice(c);
   c.Widget.browser = {fetch(url,options){calls.push(options);return options.visible ? Promise.resolve({mediaSources:['https://cdn.test/current.mp4']}) : new Promise(()=>{});}};
   const result = await c.resolvePlayback({itemId:'asmrlib://post/becd2651e7d56ca656d27766d036dcee'});
@@ -363,7 +363,7 @@ test('ASMRLIB rejects blobs and does not scrape ad media from arbitrary HTML', a
   await assert.rejects(c.resolvePlayback({itemId:'asmrlib://post/becd2651e7d56ca656d27766d036dcee'}),/stage=blob-only/); assert.equal(calls,1);
 });
 test('ASMRLIB hanging host is bounded and never starts an overlapping fallback', async () => {
-  const c=load('asmrlib-mini-library.js',{setTimeout:fn=>setTimeout(fn,10)});let calls=0;
+  const c=load('asmrlib-mini-library.js',acceleratedTimers(1000));let calls=0;
   stubAsmrLineChoice(c);
   c.Widget.browser={fetch(){calls++;return new Promise(()=>{});}};
   await assert.rejects(c.resolvePlayback({itemId:'asmrlib://post/becd2651e7d56ca656d27766d036dcee'}),/stage=visible-capture/);assert.equal(calls,1);
@@ -393,7 +393,7 @@ test('ASMRLIB missing preference cookie fails before opening a misleading defaul
   stubAsmrLineChoice(c); assert.equal((await c.resolvePlayback(input)).url,'https://cdn.test/ab.mp4'); assert.equal(calls,1);
 });
 test('ASMRLIB preference request has its own deadline without starting a hidden browser', async () => {
-  const c=load('asmrlib-mini-library.js',{setTimeout:fn=>setTimeout(fn,10)});let calls=0;
+  const c=load('asmrlib-mini-library.js',acceleratedTimers(1000));let calls=0;
   c.Widget.http.get=()=>new Promise(()=>{}); c.Widget.browser={fetch(){calls++;return {};}};
   await assert.rejects(c.resolvePlayback({itemId:'asmrlib://post/becd2651e7d56ca656d27766d036dcee'}),/stage=line-selection/);assert.equal(calls,0);
 });
@@ -1492,7 +1492,7 @@ test('asmrlib preserves its public DreamBy contract after the snapshot release',
   const c = load('asmrlib-mini-library.js');
   const manifest = c.getManifest();
   assert.equal(manifest.id, 'asmrlib');
-  assert.equal(manifest.version, '1.2.6');
+  assert.equal(manifest.version, '1.2.7');
   assert.ok(manifest.name && manifest.title);
   assert.equal(manifest.aggregation.search, true);
   for (const entry of ['getHome','getHomeSection','getCategory','getDetail','getResourceVersions','resolvePlayback','search']) {
@@ -1558,4 +1558,47 @@ test('SuperPorn retries a transiently failed API half once, without skipping or 
   c.fetchText = async () => { n++; throw Error('HTTP 403'); };
   await assert.rejects(c.fetchCategoryPayload({},'https://example.org',1), /403/);
   assert.equal(n,1);
+});
+test('ASMRLIB ignores premature host callbacks without spinning or skipping async playback work', async () => {
+  let ticks = 0;
+  const c = load('asmrlib-mini-library.js', {setTimeout(fn){ ticks++; fn(); return ticks; }});
+  for (const stage of ['line-selection','visible-capture']) {
+    const result = await c.asmrBounded(stage, 10, () => new Promise(resolve => setTimeout(()=>resolve('done'),15)));
+    assert.equal(result,'done');
+  }
+  assert.equal(ticks,4);
+});
+
+test('ASMRLIB lazy cards use their own tag, preserve order and keep a failed tag accessible', async () => {
+  const c=load('asmrlib-mini-library.js');
+  let active=0, max=0, fail=false;
+  c.asmrHTTP=async url=>{
+    active++; max=Math.max(max,active);
+    await new Promise(resolve=>setTimeout(resolve,2));
+    active--;
+    const tag=new URL(url).pathname.split('/').pop();
+    if(fail && tag==='Record') throw Error('offline');
+    return tag;
+  };
+  c.asmrParseList=tag=>Array.from({length:12},(_,i)=>({id:tag+i,poster:tag+'-poster',imageHeaders:{Referer:tag}}));
+  const h=await c.getHome();
+  assert.equal(h.sections[0].items.length,12);
+  assert.equal(h.sections[1].lazy,true);
+  const shelf=await c.getHomeSection(h.sections[1].loadAction);
+  assert.equal(shelf.items.length,7);
+  assert.equal(shelf.style,'discover.annualListPreview');
+  for(const card of shelf.items) {
+    const tag=card.action.pageId;
+    assert.equal(card.poster,tag+'-poster');
+    assert.equal(card.imageHeaders.Referer,tag);
+    assert.deepEqual(plain(card.previewItems.map(x=>x.id)),[tag+'0',tag+'1',tag+'2']);
+  }
+  fail=true;
+  const degraded=await c.getHomeSection({sectionId:'categories'});
+  assert.equal(max,3);
+  assert.equal(degraded.style,'discover.annualCategories');
+  assert.equal(degraded.items.length,7);
+  assert.equal(degraded.items[1].action.pageId,'Record');
+  assert.equal(degraded.items[1].poster,undefined);
+  assert.equal(degraded.items[2].poster,'R18-poster');
 });

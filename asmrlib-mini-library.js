@@ -2,7 +2,7 @@
  * ASMRLIB - Dreamby / baiPlay 自定义媒体库
  * Source: https://asmrlib.com/
  * @author Alan huang
- * @version 1.2.6
+ * @version 1.2.7
  */
 
 const ASMRLIB_BASE = 'https://asmrlib.com';
@@ -192,7 +192,7 @@ function getManifest() {
     id: 'asmrlib',
     name: 'ASMRLIB-Alan',
     title: 'ASMRLIB-Alan',
-    version: '1.2.6',
+    version: '1.2.7',
     author: 'Alan huang',
     logo: ASMRLIB_LOGO,
     icon: ASMRLIB_LOGO,
@@ -207,19 +207,6 @@ function getManifest() {
 async function getHome() {
   const html = await asmrHTTP(ASMRLIB_BASE + '/', ASMRLIB_BASE + '/');
   const latest = asmrParseList(html);
-  const categoryItems = ASMRLIB_CATEGORIES.slice(1).map(function (category, index) {
-    return {
-      id: 'asmrlib-category-' + category.id,
-      title: category.title,
-      subtitle: '浏览 ' + category.title + ' 标签',
-      type: 'collection',
-      poster: latest[index % Math.max(latest.length, 1)] ? latest[index % latest.length].poster : ASMRLIB_LOGO,
-      backdrop: latest[index % Math.max(latest.length, 1)] ? latest[index % latest.length].poster : ASMRLIB_LOGO,
-      imageHeaders: asmrImageHeaders(),
-      previewItems: latest.slice(index, index + 3),
-      action: { type: 'category', pageId: category.id, title: category.title }
-    };
-  });
   return {
     pageType: 'home',
     id: 'asmrlib-home',
@@ -228,7 +215,8 @@ async function getHome() {
     hero: latest.slice(0, 6),
     sections: [
       { id: 'latest', title: '最新更新', style: 'discover.standard', lazy: false, items: latest, moreAction: { type: 'category', pageId: 'latest', title: '最新更新' } },
-      { id: 'categories', title: '热门标签', style: 'discover.annualListPreview', lazy: false, items: categoryItems }
+      { id: 'categories', title: '热门标签', style: 'discover.annualListPreview', lazy: true,
+        loadAction: { type: 'custom', id: 'categories', sectionId: 'categories' }, items: [] }
     ]
   };
 }
@@ -236,8 +224,35 @@ async function getHome() {
 async function getHomeSection(input) {
   const id = asmrText(asmrPick(input, ['sectionId', 'id'], 'latest'));
   if (id === 'categories') {
-    const home = await getHome();
-    return home.sections[1];
+    // A tag should never inherit a neighboring post from the latest shelf.
+    // Defer the work until the tag shelf is requested and cap concurrent reads.
+    const tags = ASMRLIB_CATEGORIES.slice(1);
+    const cards = new Array(tags.length);
+    let next = 0;
+    async function fill() {
+      while (next < tags.length) {
+        const index = next++, tag = tags[index];
+        const card = { id: 'asmrlib-category-' + tag.id, title: tag.title, type: 'collection',
+          subtitle: '浏览 ' + tag.title + ' 标签',
+          action: { type: 'category', pageId: tag.id, title: tag.title } };
+        cards[index] = card;
+        try {
+          const html = await asmrHTTP(asmrPaged(tag.path, 1), ASMRLIB_BASE + '/', 6);
+          const previews = asmrParseList(html).slice(0, 3);
+          if (!previews.length || !previews[0].poster) continue;
+          card.previewItems = previews;
+          card.poster = previews[0].poster;
+          card.backdrop = previews[0].backdrop || card.poster;
+          card.imageHeaders = previews[0].imageHeaders || asmrImageHeaders();
+        } catch (_) {
+          // Keep the tag navigable even when a preview request fails.
+        }
+      }
+    }
+    await Promise.all([fill(), fill(), fill()]);
+    const complete = cards.every(function (card) { return !!card.previewItems; });
+    return { id: id, title: '热门标签', lazy: false, items: cards,
+      style: complete ? 'discover.annualListPreview' : 'discover.annualCategories' };
   }
   const page = await getCategory({ pageId: id, page: 1 });
   return { id: id, title: page.title, style: 'discover.standard', lazy: false, items: page.items || [] };
@@ -562,14 +577,28 @@ async function resolvePlayback(input) {
 
 async function asmrBounded(stage, seconds, operation) {
   let timer;
+  const end = Date.now() + seconds * 1000;
   try {
     return await Promise.race([
-      Promise.resolve().then(operation),
+      operation(),
       new Promise(function (_, reject) {
-        timer = setTimeout(function () {
+        let rearmed = false;
+        function expire() {
+          // Some JS bridges fire callbacks immediately, before the request can
+          // finish. Re-arm once for an early tick, then rely on the host's
+          // HTTP/browser timeout instead of spinning on a broken clock.
+          const remaining = end - Date.now();
+          if (remaining > 5) {
+            if (!rearmed) {
+              rearmed = true;
+              timer = setTimeout(expire, remaining);
+            }
+            return;
+          }
           const hint = stage === 'line-selection' ? '线路选择超时，请重试' : '请先关闭验证页再重试';
           reject(new Error('ASMRLIB 解析超时；stage=' + stage + '；' + hint));
-        }, seconds * 1000);
+        }
+        timer = setTimeout(expire, Math.max(0, end - Date.now()));
       })
     ]);
   } catch (error) {
