@@ -1167,3 +1167,13 @@ test('Manko refreshes player origin per film without sending the embed query', a
   const r = await c.resolvePlayback({itemId:'film'});
   assert.deepEqual(plain(r.headers), {Origin:'https://embed.example.org',Referer:'https://embed.example.org/'});
 });
+
+test('TTDM renders the current JavaScript page and keeps all 40 titles', async () => {
+  const c = load('ttdm-mini-library (1).js');
+  c.Widget.http.get = async () => ({data:'<title>Security Check</title>'});
+  const html = Array.from({length:40},(_,i)=>'<a class="module-poster-item module-item" title="Demo" href="/vod/'+(i+1)+'/"><img src="/image.png"></a>').join('');
+  c.Widget.browser = {fetch: async () => ({html:html+'<a title="下一页" href="/vod-show/1--------2---/">Next</a>'})};
+  const list = await c.getCategory({pageId:'1', page:1});
+  assert.equal(list.items.length,40);
+  assert.equal(list.hasMore,true);
+});

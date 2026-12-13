@@ -1,10 +1,10 @@
 // @name 天天动漫
 // @version 1.0.1
 // 动漫目录适配（含中国/日本/欧美/其他/动画电影/里番）。无需 Node、DOMParser 或浏览器执行。
-var WidgetMetadata = { id: 'ttdm-mini-library', title: '天天动漫-Alan', name: '天天动漫-Alan', version: '1.0.2', author: 'Alan huang', description: '动漫分类、搜索、选集和多线路播放（含里番）' };
+var WidgetMetadata = { id: 'ttdm-mini-library', title: '天天动漫-Alan', name: '天天动漫-Alan', version: '1.0.3', author: 'Alan huang', description: '动漫分类、搜索、选集和多线路播放（含里番）' };
 (function () {
 'use strict';
-var BASE = 'https://www.ttdm11.me';
+var BASE = 'https://www.ttdm13.me';
 var CATS = { '1': '中国动漫', '2': '日本动漫', '3': '欧美动漫', '4': '其他动漫', '5': '动画电影', '6': '里番动漫' };
 function context(value) {
   if (typeof value === 'string') { try { value = JSON.parse(value); } catch (_) { value = {}; } }
@@ -38,8 +38,22 @@ async function request(url) {
   var client = typeof $http !== 'undefined' ? $http : typeof Widget !== 'undefined' ? Widget.http : null;
   if (!client) throw new Error('当前环境没有可用的 HTTP 客户端');
   var options = { headers: { 'User-Agent': 'Mozilla/5.0' }, timeout: 10000 };
-  var response = typeof client.get === 'function' ? await client.get(url, options) : await client.request(Object.assign({url:url,method:'GET'}, options));
-  return unwrap(response);
+  var html = '';
+  try {
+    var response = typeof client.get === 'function' ? await client.get(url, options) : await client.request(Object.assign({url:url,method:'GET'}, options));
+    html = await unwrap(response);
+  } catch (error) {
+    if (typeof Widget === 'undefined' || !Widget.browser || !Widget.browser.fetch) throw error;
+  }
+  function requiresJS(body) {
+    return !body || /<title>\s*Security Check|Please enable JavaScript to continue|Just a moment/i.test(body);
+  }
+  if (requiresJS(html) && typeof Widget !== 'undefined' && Widget.browser && Widget.browser.fetch) {
+    var page = await Widget.browser.fetch(url, { visible:false, timeout:20, waitAfterLoad:4 });
+    html = await unwrap(page && page.html || page);
+  }
+  if (requiresJS(html)) throw new Error('天天动漫：站点页面尚未加载，请稍后重试');
+  return html;
 }
 function getManifest() {
   return Object.assign({}, WidgetMetadata, {logo:BASE+'/favicon.png',icon:BASE+'/favicon.png', capabilities:{home:true,category:true,detail:true,search:true,resourceVersions:true,playback:true,resourceMatching:false},aggregation:{search:true,playbackHistory:true,resourceMatching:false},parameters:[{name:'baseUrl',title:'网站地址',type:'input',value:BASE}]});
