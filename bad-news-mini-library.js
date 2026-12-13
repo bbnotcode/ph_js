@@ -241,7 +241,7 @@ function categoryPath(id, page) {
 function getManifest() {
   return {
     id: "bad-news-media", name: "Bad News-Alan", title: "Bad News 视频-Alan",
-    version: "1.0.4", author: "Alan huang", site: SITE, logo: LOGO, icon: LOGO,
+    version: "1.0.5", author: "Alan huang", site: SITE, logo: LOGO, icon: LOGO,
     description: "bad.news 短视频、长视频与 H 动漫原生媒体库。",
     capabilities: { home: true, category: true, detail: true, search: true, resourceVersions: true, playback: true, resourceMatching: false },
     aggregation: { search: true, playbackHistory: true, resourceMatching: false }
@@ -268,7 +268,7 @@ async function loadCategory(id, page) {
 async function getHome() {
   const results = await Promise.all(SECTIONS.map(async s => {
     try {
-      const remote = (await loadCategory(s.id, 1)).items.slice(0, 18);
+      const remote = (await loadCategory(s.id, 1)).items;
       return { items: remote.length ? remote : fallbackItems(s.id), error: remote.length ? "" : "当前显示内置条目" };
     } catch (e) { return { items: fallbackItems(s.id), error: e?.message || "当前显示内置条目" }; }
   }));
@@ -280,7 +280,7 @@ async function getHome() {
     moreAction: { type: "category", id: s.id, pageId: s.id, title: s.title, page: 1, itemAspectRatio: s.id === "dm" ? "2:3" : "16:9" }
   }));
   return {
-    pageType: "home", id: "bad-news-home", title: "Bad News", heroAspectRatio: "16:9",
+    pageType: "home", id: "bad-news-home", title: "Bad News-Alan", heroAspectRatio: "16:9",
     hero: lead.slice(0, 6), carousel: lead.slice(0, 6), items: lead, sections
   };
 }
@@ -290,7 +290,7 @@ async function getHomeSection(ctx) {
   const meta = sectionMeta(id);
   try {
     const result = await loadCategory(id, 1);
-    return { id, title: meta.title, style: meta.style, contentType: "movie", lazy: false, isLazy: false, items: result.items.slice(0, 18), moreAction: { type: "category", id, pageId: id, title: meta.title, page: 1, itemAspectRatio: id === "dm" ? "2:3" : "16:9" } };
+    return { id, title: meta.title, style: meta.style, contentType: "movie", lazy: false, isLazy: false, items: result.items, moreAction: { type: "category", id, pageId: id, title: meta.title, page: 1, itemAspectRatio: id === "dm" ? "2:3" : "16:9" } };
   } catch (e) {
     const fallback = fallbackItems(id);
     return { id, title: meta.title, subtitle: e?.message || "加载失败", style: meta.style, contentType: "movie", lazy: false, isLazy: false, items: fallback };
@@ -308,10 +308,11 @@ async function getCategory(ctx) {
     result.items = fallbackItems(id);
     result.fallback = true;
   }
-  const sourcePageCount = pageCount(result.html, id === "dm" ? 619 : 400);
-  const limit = result.items.length || (id === "porn" ? 12 : 6);
-  const hasMore = result.items.length > 0 && page < sourcePageCount &&
-    (result.fallback || hasNext(result.html) || (!result.error && result.items.length >= 18));
+  const lastPage = pageCount(result.html, 0);
+  const hasMore = !result.fallback && !result.error && result.items.length > 0 &&
+    (lastPage ? page < lastPage : hasNext(result.html));
+  const sourcePageCount = lastPage || (hasMore ? page + 1 : page);
+  const limit = result.items.length;
   return {
     pageType: "category", id, title: text(pick(ctx, ["title"], meta.title)), page,
     currentPage: page, pageNumber: page, pageIndex: page,

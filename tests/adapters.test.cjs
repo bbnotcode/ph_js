@@ -928,3 +928,16 @@ test('TwiIdol expanded people shelf contains all 50 users instead of the three-u
   assert.equal(shelf.style,'discover.annualCategories');
   assert.equal(shelf.items[49].action.pageId,'user:sample49');
 });
+
+test('Bad News keeps complete shelves and uses navigation rather than item count for paging', async () => {
+  const c = load('bad-news-mini-library.js');
+  c.loadCategory = async id => ({ html: '', items: Array.from({ length: id === 'dm' ? 30 : 25 }, (_, id) => ({ id })) });
+  const h = await c.getHome();
+  assert.deepEqual(plain(h.sections.map(x => x.items.length)), [25, 25, 30]);
+  assert.equal((await c.getHomeSection({ sectionId: 'dm' })).items.length, 30);
+  assert.equal((await c.getCategory({ page: 1 })).hasMore, false);
+  c.loadCategory = async () => ({ html: '<a class="next-page">下一页</a>', items: [{ id: 'a' }] });
+  assert.equal((await c.getCategory({ page: 2 })).nextPage, 3);
+  c.loadCategory = async () => { throw Error('offline'); };
+  assert.equal((await c.getCategory({ page: 1 })).hasMore, false);
+});
