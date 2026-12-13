@@ -26,7 +26,7 @@ function parseContext(ctx) {
 function value(ctx, names, fallback) {
   ctx = parseContext(ctx);
   for (const name of names) {
-    const v = ctx[name] ?? ctx.params?.[name] ?? ctx.config?.[name] ?? ctx.settings?.[name] ?? ctx.parameters?.[name];
+    const v = ctx[name] ?? ctx.params?.[name] ?? ctx.config?.[name] ?? ctx.settings?.[name] ?? ctx.parameters?.[name] ?? ctx.pagination?.[name] ?? ctx.pageInfo?.[name];
     if (v !== undefined && v !== null && String(v).trim() !== "") return v;
   }
   return fallback;
@@ -63,6 +63,8 @@ async function request(path) {
       response = await fetch(url, { headers });
       response = await response.json();
     } else throw new Error("当前环境没有可用的 HTTP 客户端");
+    const status = Number(response?.statusCode || response?.status);
+    if (status >= 400) throw new Error("TwiIdol HTTP " + status);
     return unwrap(response);
   } catch (error) { httpError = error; }
 
@@ -170,7 +172,7 @@ function getManifest() {
     id: "twiidol-twitter-video",
     name: "TwiIdol-Alan",
     title: "TwiIdol Twitter 视频-Alan",
-    version: "1.0.4",
+    version: "1.0.5",
     author: "Alan huang",
     site: `${SITE}${LOCALE}`,
     logo: LOGO,
@@ -211,7 +213,7 @@ async function getHome() {
   if (!ranking.length) ranking = recent.slice(0, 6);
   const firstSection = { ...SECTIONS[0], lazy: false, subtitle: loadError, items: recent, moreAction: categoryAction(SECTIONS[0]) };
   return {
-    pageType: "home", id: "twiidol-home", title: "TwiIdol", heroAspectRatio: "2:3",
+    pageType: "home", id: "twiidol-home", title: "TwiIdol-Alan", heroAspectRatio: "2:3",
     hero: ranking,
     carousel: ranking,
     items: recent,
@@ -252,17 +254,27 @@ async function getHomeSection(ctx) {
   }
 }
 
+// This endpoint returns one list without a cursor. Keep its order stable while paging.
+let popularSnapshot;
+async function popularUsers(page) {
+  if (page > 1 && popularSnapshot && Date.now() - popularSnapshot.at < 120000) return popularSnapshot.users;
+  const data = await request("/api/users/popular?range=1y&limit=50");
+  const users = data.items || data.users || data.popularUsers || [];
+  if (users.length) popularSnapshot = { users, at: Date.now() };
+  return users;
+}
+
 async function getCategory(ctx) {
   const pageId = asText(value(ctx, ["pageId", "id"], "latest"));
   const page = positiveInt(value(ctx, ["page"], 1), 1);
   const limit = 24;
   const cursor = (page - 1) * limit;
-  let title = asText(value(ctx, ["title"], "TwiIdol 视频"));
+  let title = asText(value(ctx, ["title"], SECTIONS.find(s => s.id === pageId)?.title || ""));
   let items = [], nextCursor = null;
 
   if (pageId === "popular-users") {
-    const data = await request(`/api/users/popular?range=1y&limit=50`);
-    const users = data.items || data.users || data.popularUsers || [];
+    const users = await popularUsers(page);
+    nextCursor = cursor + limit < users.length ? cursor + limit : null;
     items = users.slice(cursor, cursor + limit).map(user => userItem(user, []));
     title = title || "热门人物";
   } else if (pageId.startsWith("user:")) {
@@ -287,7 +299,7 @@ async function getCategory(ctx) {
     nextCursor = data.nextCursor;
   }
 
-  return { pageType: "category", id: pageId, title, style: "media.posterGrid", itemAspectRatio: "2:3", page, hasMore: nextCursor !== null && nextCursor !== undefined && items.length >= limit, items };
+  return { pageType: "category", id: pageId, title: title || "TwiIdol 视频", style: "media.posterGrid", itemAspectRatio: "2:3", page, hasMore: nextCursor !== null && nextCursor !== undefined && items.length >= limit, items };
 }
 
 function payloadFromContext(ctx) {

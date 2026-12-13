@@ -892,3 +892,30 @@ test('XXXFollow restores the original tag page and quality in a fresh runtime', 
   assert.equal(play.url, 'https://cdn.test/2/s.mp4');
   assert.equal((await replay.resolvePlayback(item.action)).url,'https://cdn.test/2/u.mp4');
 });
+
+test('TwiIdol paginates a single 50-person snapshot as 24 + 24 + 2 and preserves order', async () => {
+  const c = load('twiidol-mini-library.js');
+  let calls = 0;
+  const items = Array.from({length:50}, (_, i) => ({userId:String(i+1),userName:'name'+i}));
+  c.Widget.http.get = async () => { calls++; return { data:{items} }; };
+  const pages = [];
+  for (const page of [1,2,3]) {
+    const result = await c.getCategory(JSON.stringify({ pageId:'popular-users', pagination:{page} }));
+    assert.equal(result.hasMore, page < 3);
+    assert.equal(result.items.length, page < 3 ? 24 : 2);
+    pages.push(...result.items.map(user => user.action.pageId));
+  }
+  assert.equal(calls, 1);
+  assert.deepEqual(pages,items.map(item => 'user:' + item.userName));
+  assert.equal((await c.getCategory({pageId:'popular-users',page:4})).items.length,0);
+});
+test('TwiIdol can open page two directly and does not cache a forbidden response', async () => {
+  const c = load('twiidol-mini-library.js');
+  c.Widget.http.get = async () => ({status:403,data:'<html></html>'});
+  await assert.rejects(c.getCategory({pageId:'popular-users'}),/403/);
+  c.Widget.http.get = async () => ({data:{items:Array.from({length:48},(_,i)=>({userName:'n'+i}))}});
+  const page = await c.getCategory({pageId:'popular-users',page:2});
+  assert.equal(page.items.length,24);
+  assert.equal(page.hasMore,false);
+  assert.equal(page.items[0].id,'user:n24');
+});
