@@ -8,7 +8,7 @@ const WidgetMetadata = {
   id: 'madou8-domestic-mini-library',
   name: '麻豆视频·国产-Alan',
   title: '麻豆视频·国产-Alan',
-  version: '1.2.5',
+  version: '1.2.6',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: MADOU8_DEFAULT_BASE,
@@ -43,10 +43,10 @@ async function getHome(ctx) {
   let recent = [];
   try {
     homeHtml = await fetchText(ctx, entryURL(ctx));
-    recent = parseHomeSectionCards(homeHtml, SECTIONS[0].title, ctx).slice(0, 18);
+    recent = parseHomeSectionCards(homeHtml, SECTIONS[0].title, ctx);
   } catch (_) {}
   if (!recent.length) {
-    try { recent = parseCards(await fetchText(ctx, listURL(ctx, SECTIONS[0], 1)), ctx).slice(0, 18); } catch (_) {}
+    try { recent = parseCards(await fetchText(ctx, listURL(ctx, SECTIONS[0], 1)), ctx); } catch (_) {}
   }
   const previewPairs = await Promise.all(SECTIONS.map(async function (section) {
     if (section.id === 'recent' && recent.length) return { section: section, items: recent };
@@ -69,9 +69,10 @@ async function getHome(ctx) {
 }
 
 async function getHomeSection(ctx) {
-  const section = findSection(ctx && (ctx.sectionId || ctx.id || ctx.pageId)) || SECTIONS[0];
+  ctx = normalizeContext(ctx);
+  const section = findSection(ctx.sectionId || ctx.id || ctx.pageId) || SECTIONS[0];
   try {
-    const items = parseCards(await fetchText(ctx, listURL(ctx, section, 1)), ctx).slice(0, 18);
+    const items = parseCards(await fetchText(ctx, listURL(ctx, section, 1)), ctx);
     return { id: section.id, title: section.title, style: section.style, lazy: false, moreAction: categoryAction(section), items: section.style === 'discover.ranked' ? ranked(items) : items };
   } catch (error) { return emptySection(section, error); }
 }
@@ -149,18 +150,20 @@ async function resolvePlayback(ctx) {
   try {
     chosen = await chooseStream(ctx, lines, requestedHeight, url);
   } catch (error) {
-    // Keep one retry only if this gateway has no configured alternative.
-    if (lines.length !== 1 || !lines[0] || !/^https?:\/\//i.test(String(lines[0].url || ''))) throw error;
+    if (error.placeholder) throw error;
+    // Only after all direct candidates failed, and only for a failed rou
+    // gateway. Never send another provider's address or headers to a relay.
     const origin = String(contextValue(ctx, 'rouBackupOrigin')).trim().replace(/\/+$/, '');
-    const match = /^https:\/\/rou666\.net\/api\/hls\/([A-Za-z0-9_-]{12,80})(?:[?#].*)?$/i.exec(lines[0].url);
-    if (match && /^https:\/\/[a-z0-9.-]+$/i.test(origin)) {
-      const backup = origin + '/hls/' + match[1] + '/index.m3u8';
+    const gatewayId = lines.length <= 4 && error.failedGatewayId;
+    if (gatewayId && /^https:\/\/[a-z0-9.-]+$/i.test(origin)) {
+      const backup = origin + '/hls/' + gatewayId + '/index.m3u8';
       const response = await httpGet(backup, { timeout: 10, timeoutSeconds: 10, headers: { Accept: 'application/vnd.apple.mpegurl,*/*' } });
       const body = await unwrapResponse(response);
       if (Number(response && (response.statusCode || response.status)) >= 400 ||
-          !/^\s*#EXTM3U/i.test(body) || !/#EXTINF:/i.test(body)) throw error;
+          !/^\s*#EXTM3U/i.test(body) || !usableMedia(body)) throw error;
       return { url: backup, container: 'm3u8', headers: {}, startPositionSeconds: 0, isLive: false, streamKind: 'vod' };
     }
+    if (lines.length !== 1 || !lines[0] || !/^https?:\/\//i.test(String(lines[0].url || ''))) throw error;
     chosen = await chooseStream(ctx, lines, requestedHeight, url);
   }
   if (!chosen || !chosen.url) throw new Error('播放解析失败：流接口未返回可播放的 M3U8');
@@ -185,6 +188,19 @@ async function fetchStreamInfo(ctx, uid, detailUrl) {
   return data;
 }
 
+// A completed 0.04-second VOD is a single frame, even when its segment
+// returns HTTP 206. Never let this placeholder outrank a real second line.
+function usableMedia(body) {
+  const text = String(body || '');
+  const durations = text.match(/^#EXTINF:[^\r\n]*/gim) || [];
+  if (!durations.length || !/^[^#\s]/m.test(text)) return false;
+  if (durations.length === 1 && /^#EXT-X-ENDLIST\s*$/im.test(text)) {
+    const seconds = parseFloat(durations[0].slice(8));
+    if (seconds >= 0 && seconds < 0.1) return false;
+  }
+  return true;
+}
+
 async function discoverVariants(ctx, playlist, detailUrl) {
   const discovered = [];
   for (let i = 0; i < Math.min(playlist.length, 4); i++) {
@@ -195,7 +211,7 @@ async function discoverVariants(ctx, playlist, detailUrl) {
       const variants = parseMaster(body, url);
       if (variants.length) {
         discovered.push.apply(discovered, variants.slice(0, 6));
-      } else if (/#EXTINF/i.test(body)) {
+      } else if (usableMedia(body)) {
         const inferred = inferQuality(url);
         if (inferred) discovered.push(inferred);
       }
@@ -205,7 +221,7 @@ async function discoverVariants(ctx, playlist, detailUrl) {
 }
 
 async function chooseStream(ctx, playlist, requestedHeight, detailUrl) {
-  let fallback = null;
+  let fallback = null, placeholders = 0, failedGateway = null;
   function remember(candidate) { if (!fallback || (candidate.height || 0) > (fallback.height || 0)) fallback = candidate; }
   for (let i = 0; i < Math.min(playlist.length, 4); i++) {
     const item = playlist[i];
@@ -215,7 +231,10 @@ async function chooseStream(ctx, playlist, requestedHeight, detailUrl) {
       const body = await fetchHlsText(ctx, item.url, detailUrl, line);
       const variants = parseMaster(body, line.url).sort(function (a, b) { return b.height - a.height; });
       if (!variants.length) {
-        if (!/#EXTINF/i.test(body)) continue;
+        if (!usableMedia(body)) {
+          if (/#EXTINF/i.test(body)) placeholders++;
+          continue;
+        }
         const inferred = inferQuality(item.url) || { url: item.url, height: 0 };
         inferred.url = line.url; remember(inferred);
         if (requestedHeight && inferred.height === requestedHeight) return inferred;
@@ -225,17 +244,26 @@ async function chooseStream(ctx, playlist, requestedHeight, detailUrl) {
         for (let j = 0; j < ordered.length; j++) {
           if (!requestedHeight && fallback && ordered[j].height <= fallback.height) continue;
           try {
-            if (!/#EXTINF/i.test(await fetchHlsText(ctx, ordered[j].url, detailUrl, ordered[j]))) continue;
+            if (!usableMedia(await fetchHlsText(ctx, ordered[j].url, detailUrl, ordered[j]))) continue;
             remember(ordered[j]);
             if (requestedHeight && ordered[j].height === requestedHeight) return ordered[j];
             break;
           } catch (_) {}
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      if (!failedGateway) failedGateway = /^https:\/\/rou666\.net\/api\/hls\/([A-Za-z0-9_-]{12,80})(?:[?#].*)?$/i.exec(item.url);
+    }
   }
   if (fallback) return fallback;
-  throw new Error('播放线路检查失败：所有线路均未返回有效的 HLS 媒体清单');
+  if (placeholders && placeholders === playlist.length) {
+    const error = new Error('源站仅提供极短或不完整的播放清单，请更换视频');
+    error.placeholder = true;
+    throw error;
+  }
+  const error = new Error('播放线路检查失败：所有线路均未返回有效的 HLS 媒体清单');
+  if (failedGateway) error.failedGatewayId = failedGateway[1];
+  throw error;
 }
 
 async function fetchHlsText(ctx, url, detailUrl, resolved) {
@@ -321,7 +349,7 @@ function categoryPreviewCard(s, items) {
     previewItems: previews, action: categoryAction(s)
   };
 }
-function sectionShell(s) { return { id: s.id, title: s.title, style: s.style, lazy: true, moreAction: categoryAction(s), items: [] }; }
+function sectionShell(s) { return { id: s.id, title: s.title, style: s.style, lazy: true, loadAction: { type: 'custom', id: s.id, sectionId: s.id }, moreAction: categoryAction(s), items: [] }; }
 function findSection(id) { id = String(id || ''); return SECTIONS.find(function (x) { return x.id === id || x.path === id; }); }
 function ranked(items) { return items.map(function (x, i) { const y = Object.assign({}, x); y.rank = i + 1; return y; }); }
 function wideItem(x) { const y = Object.assign({}, x); y.aspectRatio = '16:9'; return y; }

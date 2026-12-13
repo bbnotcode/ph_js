@@ -1602,3 +1602,68 @@ test('ASMRLIB lazy cards use their own tag, preserve order and keep a failed tag
   assert.equal(degraded.items[1].poster,undefined);
   assert.equal(degraded.items[2].poster,'R18-poster');
 });
+test('Madou ignores a one-frame VOD across quality discovery, explicit selection and redirected variants', async () => {
+  const c=load('madou8-domestic-mini-library.js');
+  const tiny='#EXTM3U\n#EXTINF:0.040000,\na.ts\n#EXT-X-ENDLIST\n';
+  const lines=[{url:'https://cdn.test/360p/a.m3u8'},{url:'https://cdn.test/720p/b.m3u8'}];
+  c.fetchHlsText=async(_,url)=>url.includes('360p')?tiny:media;
+  assert.deepEqual(plain((await c.discoverVariants({},lines,'')).map(x=>x.height)),[720]);
+  for(const q of [0,360,720]) assert.equal((await c.chooseStream({},lines,q,'')).url,lines[1].url);
+  await assert.rejects(c.chooseStream({},[lines[0]],0,''),/极短/);
+  c.fetchHlsText=async(_,url)=>url.includes('master')?master:url.includes('1080')?tiny:media;
+  assert.equal((await c.chooseStream({},[{url:'https://cdn.test/master.m3u8'}],1080,'')).height,720);
+  assert.equal(c.usableMedia(tiny.replace('0.040000','1.25')),true);
+  assert.equal(c.usableMedia('#EXTM3U\n#EXTINF:5,\n#EXT-X-ENDLIST'),false);
+});
+
+test('Madou refuses tiny backup playlists and never sends a healthy selection to the private relay',async()=>{
+  const c=load('madou8-domestic-mini-library.js');
+  const ctx={itemId:'https://madou8.pw/video/vid/123',videoUid:'test',rouBackupOrigin:'https://example.test'};
+  let calls=0;
+  c.fetchStreamInfo=async()=>({playlist:[{url:'https://rou666.net/api/hls/abcdef1234567'}]});
+  c.Widget.http.get=async()=>{calls++;return {data:'#EXTM3U\n#EXTINF:0.04,\na.ts\n#EXT-X-ENDLIST\n'};};
+  c.fetchHlsText=async()=>media;
+  await c.resolvePlayback(ctx);
+  assert.equal(calls,0);
+  c.fetchHlsText=async()=>{throw Error('timeout')};
+  await assert.rejects(c.resolvePlayback(ctx));
+  assert.equal(calls,1);
+});
+
+test('Madou expanded shelves preserve all 24 source cards independently of preview caps',async()=>{
+  const c=load('madou8-domestic-mini-library.js');
+  const cards=Array.from({length:24},(_,i)=>({id:String(i),poster:'https://example.test/'+i}));
+  c.fetchText=async()=>''; c.parseCards=c.parseHomeSectionCards=()=>cards;
+  const h=await c.getHome({});
+  assert.equal(h.sections[1].items.length,24);
+  assert.equal(h.sections[0].items[0].previewItems.length,3);
+  const s=await c.getHomeSection(JSON.stringify(h.sections[2].loadAction));
+  assert.equal(s.id,'hot-month');
+  assert.equal(s.items.length,24);
+});
+test('Madou retries only the one eligible failed gateway after ruling out a placeholder and all viable direct lines',async()=>{
+  const c=load('madou8-domestic-mini-library.js');
+  const ctx={itemId:'https://madou8.pw/video/vid/123',videoUid:'test'};
+  let urls=['https://cdn.test/360p/a.m3u8','https://rou666.net/api/hls/abcde12345678?unused=test'];
+  c.fetchStreamInfo=async()=>({playlist:urls.map(url=>({url}))});
+  let backups=0;
+  c.Widget.http.get=async(url,opts)=>{
+    assert.equal(url,'https://example.test/hls/abcde12345678/index.m3u8');
+    assert.deepEqual(Object.keys(opts.headers),['Accept']);
+    backups++;return {data:media};
+  };
+  c.fetchHlsText=async(_,url)=>{
+    if(url.includes('360p'))return '#EXTM3U\n#EXTINF:0.04,\na.ts\n#EXT-X-ENDLIST';
+    if(url.includes('rou666'))throw Error('timeout');
+    return media;
+  };
+  await assert.rejects(c.resolvePlayback(ctx));
+  assert.equal(backups,0);
+  ctx.rouBackupOrigin='https://example.test';
+  const r=await c.resolvePlayback(ctx);
+  assert.equal(r.url,'https://example.test/hls/abcde12345678/index.m3u8');
+  assert.equal(backups,1);
+  urls.push('https://cdn.test/720p/b.m3u8');
+  assert.equal((await c.resolvePlayback(ctx)).url,urls[2]);
+  assert.equal(backups,1);
+});
