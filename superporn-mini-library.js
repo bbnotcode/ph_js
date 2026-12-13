@@ -19,7 +19,7 @@ const WidgetMetadata = {
   id: 'superporn-mini-library',
   name: 'SuperPorn-Alan',
   title: 'SuperPorn-Alan',
-  version: '1.0.6',
+  version: '1.0.7',
   requiredVersion: '0.0.1',
   author: 'Alan huang',
   site: SP_DEFAULT_BASE,
@@ -179,7 +179,15 @@ async function fetchCategoryPage(ctx, category, page) {
 }
 
 async function fetchCategoryPayload(ctx, apiURL, page) {
-  const text = await fetchText(ctx, appendQuery(apiURL, { page: page }), pageHeaders(ctx));
+  const url = appendQuery(apiURL, { page: page });
+  let text;
+  try {
+    text = await fetchText(ctx, url, pageHeaders(ctx));
+  } catch (error) {
+    // Preserve the successful half of a 48-item page and retry only the failed request.
+    if (!/超时|timed?\s*out|HTTP 50[0234]\b|curl 28\b/i.test(errorMessage(error))) throw error;
+    text = await fetchText(ctx, url, pageHeaders(ctx));
+  }
   let payload;
   try { payload = JSON.parse(text); } catch (_) { throw new Error('分类接口返回了无效 JSON'); }
   if (!payload || payload.error || payload.result !== 'ok' || !Array.isArray(payload.videos)) {
@@ -490,9 +498,22 @@ async function fetchHTML(ctx, url) {
   let html;
   try {
     html = await readPage(ctx, url, listing ? 9 : 15);
-    if (!listing || /thumb-video/i.test(html)) return html;
+    if (!listing || parseVideoCards(html, ctx).length) return html;
   } catch (error) {
     if (!listing || /验证/.test(errorMessage(error))) throw error;
+  }
+  // The www listing uses the same ordered slugs. Keep historical cn IDs and
+  // use the original page number. The /videos/home API is a different feed.
+  if (baseURL(ctx) === SP_DEFAULT_BASE) {
+    const alternate = 'https://www.superporn.ws' + url.slice(SP_DEFAULT_BASE.length);
+    try {
+      const mirror = await readPage(ctx, alternate, 7);
+      if (parseVideoCards(mirror, ctx).length) {
+        return mirror.replace(/https:\/\/www\.superporn\.ws\/video\//gi, SP_DEFAULT_BASE + '/video/');
+      }
+    } catch (error) {
+      if (/验证/.test(errorMessage(error))) throw error;
+    }
   }
   // Retry only the requested page. Do not fill a failed page with unrelated videos.
   if (typeof Widget !== 'undefined' && Widget.browser && typeof Widget.browser.fetch === 'function') {

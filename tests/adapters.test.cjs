@@ -1420,7 +1420,7 @@ test('YesPorn retains complete shelves and waits for media matching this detail 
 test('SuperPorn keeps 48 items from the same homepage after a transient error', async () => {
   const c = load('superporn-mini-library.js');
   let asked, retried;
-  c.readPage = async (ctx,url) => { asked = url; throw Error('timeout'); };
+  c.readPage = async (ctx,url) => { asked = asked || url; throw Error('timeout'); };
   c.Widget.browser = {fetch: async url => { retried = url; return {html:'<div class="thumb-video"></div>'.repeat(48)}; }};
   c.parseVideoCards = html => Array.from({length:(html.match(/thumb-video/g)||[]).length}, (_,i) => ({id:String(i)}));
   const h = await c.getHome({});
@@ -1523,4 +1523,39 @@ test('JAVGG shows full 112/40 shelves and defaults to vidara while keeping expli
   await c.resolvePlayback({detailUrl:'https://javgg.net/jav/test/'});
   await c.resolvePlayback(groups[1].versions[0].action);
   assert.deepEqual(visited,['player2.test','player1.test']);
+});
+test('SuperPorn mirrors the requested page without changing cn history IDs or overriding custom sites', async () => {
+  const c = load('superporn-mini-library.js');
+  let calls = [];
+  c.readPage = async (_, url) => {
+    calls.push(url);
+    if (!url.startsWith('https://www.superporn.ws/')) throw Error('timeout');
+    return Array.from({length:48}, (_,i) => '<div class="thumb-video"><a class="thumb-duracion" href="https://www.superporn.ws/video/item-' + i + '"><img src="/image.jpg" alt="test"></a></div>').join('');
+  };
+  const q = await c.getCategory({pageId:'latest',page:2});
+  assert.deepEqual(calls, ['https://cn.superporn.ws/?page=2','https://www.superporn.ws/?page=2']);
+  assert.deepEqual(plain(q.items.map(x=>x.id)), Array.from({length:48},(_,i)=>'https://cn.superporn.ws/video/item-'+i));
+  calls = [];
+  await c.getHome({baseUrl:'https://custom.example'});
+  assert.ok(calls.length && calls.every(url=>url==='https://custom.example/'));
+  c.readPage = async () => { throw Error('站点触发了人机验证'); };
+  await assert.rejects(c.fetchHTML({},'https://cn.superporn.ws/'), /验证/);
+});
+
+test('SuperPorn retries a transiently failed API half once, without skipping or reloading its neighbor', async () => {
+  const c = load('superporn-mini-library.js'), calls = [];
+  c.fetchText = async (_, url) => {
+    const n = Number(new URL(url).searchParams.get('page'));
+    calls.push(n);
+    if (n===3 && calls.filter(x=>x===3).length===1) throw Error('HTTP 502');
+    return JSON.stringify({result:'ok',showMore:true,videos:Array.from({length:24},(_,i)=>({url:'/video/'+n+'-'+i,thumb:'/image.jpg',title:'test'}))});
+  };
+  const q = await c.getCategory({pageId:'asian', page:2});
+  assert.deepEqual(calls,[3,4,3]);
+  assert.equal(q.items.length,48);
+  assert.equal(q.hasMore,true);
+  let n=0;
+  c.fetchText = async () => { n++; throw Error('HTTP 403'); };
+  await assert.rejects(c.fetchCategoryPayload({},'https://example.org',1), /403/);
+  assert.equal(n,1);
 });
