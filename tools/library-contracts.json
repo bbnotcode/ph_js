@@ -632,5 +632,19 @@
       "resolvePlayback",
       "search"
     ]
+  },
+  "iyf-tv-mini-library.js": {
+    "id": "iyf-tv-v2",
+    "parameters": [],
+    "entryPoints": [
+      "getManifest",
+      "getHome",
+      "getHomeSection",
+      "getCategory",
+      "getDetail",
+      "getResourceVersions",
+      "resolvePlayback",
+      "search"
+    ]
   }
 }

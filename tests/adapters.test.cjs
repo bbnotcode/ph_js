@@ -1104,3 +1104,38 @@ test('PimpBunny renders full new card grids and old cards, and reads public play
   props.isPremium[1] = true;
   assert.equal(c.parseQualities(player()).length,0);
 });
+
+test('IYF keeps ranking rows without art, requests the selected category page and separates short playback', async () => {
+  const c = load('iyf-tv-mini-library.js');
+  const rankList = Array.from({ length:10 }, (_,i) => ({ title:'Movie '+i, link:'video'+i }));
+  c.iyfHomeData = async () => ({ main:{},upload:{},banners:[],ranks:[{cid:'0,1,3',rankList}] });
+  const rank = (await c.getHome()).sections[0];
+  assert.equal(rank.items.length,10);
+  assert.equal(rank.moreAction.pageId,'movie-rank');
+  let endpoint;
+  c.iyfJSON = async url => { endpoint = new URL(url); return [{recordcount:37,result:[{key:'short-video',title:'Sample'}]}]; };
+  const list = await c.getCategory({page:2,pageId:'news'});
+  assert.equal(endpoint.pathname,'/api/list/Search');
+  assert.equal(endpoint.searchParams.get('page'),'2');
+  assert.equal(endpoint.searchParams.get('cid'),'news');
+  assert.equal(list.hasMore,false);
+  let page;
+  c.Widget.browser = { fetch: async url => { page=url;return {requests:['https://example.org/empty2.mp4','https://example.org/video.m3u8']}; } };
+  const r = await c.resolvePlayback({itemId:list.items[0].id});
+  assert.equal(page,'https://www.iyf.tv/watch?v=short-video');
+  assert.equal(r.url,'https://example.org/video.m3u8');
+});
+
+test('IYF search uses the paginated 36-result list instead of autocomplete', async () => {
+  const c = load('iyf-tv-mini-library.js');
+  c.iyfJSON = async url => {
+    const q = new URL(url).searchParams;
+    assert.equal(q.get('page'), '2');
+    assert.equal(q.get('size'), '36');
+    assert.equal(q.has('istitle'), false);
+    return [{ recordcount:72, result: Array.from({length:36}, (_, i) => ({contxt:'k'+i,title:'Demo'})) }];
+  };
+  const list = await c.search({query:'q',page:2});
+  assert.equal(list.items.length,36);
+  assert.equal(list.hasMore,false);
+});
